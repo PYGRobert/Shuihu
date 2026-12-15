@@ -42,7 +42,7 @@ body {
 /* 封面镜窗：水寨圆形裁切（评审v3 P1-9，样张已确认） */
 .cover-vignette {
   width: 160px; height: 160px; margin: 0 auto; border-radius: 50%;
-  background: url("cover-vignette.png?v=21") center / cover no-repeat;
+  background: url("cover-vignette.png?v=22") center / cover no-repeat;
   box-shadow: 2px 2px 0 rgba(43,38,32,0.10);
 }
 .cover .opt.big { max-width: 320px; margin: 0 auto; }
@@ -146,7 +146,7 @@ body {
 }
 .map-art {
   position: absolute; inset: 0;
-  background: url("map-v.jpg?v=21") center / cover no-repeat;
+  background: url("map-v.jpg?v=22") center / cover no-repeat;
 }
 /* 纸色统一罩+暗角：让底图与UI纸同温 */
 .pond-map::after {
@@ -312,11 +312,16 @@ body {
 .rate b { font-size: 18px; color: var(--seal); }
 .need-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
 .need-row small { color: var(--ink-soft); font-size: 12px; }
+/* 门槛特质：印章四色浅底（全金/勇红/智蓝/特绿），与好汉印章同色即对口；满足=实线+✓ */
 .need-tag {
-  font-size: 12px; padding: 3px 8px; border-radius: 4px;
-  border: 1px dashed var(--line); color: var(--ink-faint);
+  font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 4px;
+  border: 1px dashed transparent;
 }
-.need-tag.ok { border: 1px solid var(--seal); color: var(--seal); background: var(--seal-soft); }
+.need-tag.gold { color: #7a5f18; background: #f2ead2; border-color: rgba(122,95,24,0.45); }
+.need-tag.red { color: var(--seal); background: var(--seal-soft); border-color: rgba(166,63,46,0.45); }
+.need-tag.blue { color: #2f5d7c; background: #dde7ee; border-color: rgba(47,93,124,0.45); }
+.need-tag.green { color: var(--jade); background: var(--jade-soft); border-color: rgba(58,107,74,0.45); }
+.need-tag.ok { border-style: solid; }
 /* 骰账演出（R2） */
 .dice-row { display: flex; align-items: center; gap: 10px; justify-content: center; margin: 10px 0; }
 .die {
@@ -423,6 +428,15 @@ body {
   background: var(--ink-soft); color: var(--paper);
   font-size: 11px; font-weight: 700; line-height: 20px; text-align: center;
   border-radius: 4px 0 6px 0;
+}
+/* 消耗签：左上角虚线方签（与左上"在外"互斥；代价信息不占底部行） */
+.cost-badge {
+  position: absolute; top: 0; left: 0; z-index: 1;
+  height: 20px; padding: 0 5px;
+  background: var(--paper-deep); color: var(--ink-soft);
+  border: 1px dashed var(--line); border-top: none; border-left: none;
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+  border-radius: 0 0 6px 0;
 }
 /* 选满再点：横向抖动提示 */
 .hero-chip.nudge { animation: chip-nudge 0.3s ease; }

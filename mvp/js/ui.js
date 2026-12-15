@@ -199,8 +199,9 @@
     let cost = 0, newGrain = sp.data.cost || 0;
     sel.forEach(id => { cost += E.effectiveCost(g, id); newGrain += g.heroes[id].grain; });
     const covered = new Set(sel.map(id => g.heroes[id].tag).filter(t => ev.tags.includes(t)));
+    /* 门槛特质染印章四色（全金/勇红/智蓝/特绿），与好汉印章同色即"对口" */
     const needRow = '<div class="need-row">' + ev.tags.map(t =>
-      '<span class="need-tag' + (covered.has(t) ? ' ok' : '') + '">' + t + (covered.has(t) ? ' ✓' : ' ✗') + '</span>'
+      '<span class="need-tag ' + (TAG_CLS[t] || 'red') + (covered.has(t) ? ' ok' : '') + '">' + t + (covered.has(t) ? ' ✓' : ' ✗') + '</span>'
     ).join('') + '<small>' + (covered.size === ev.tags.length ? '门槛尽减' : '每路−4') + '</small></div>';
     $('ov-title').textContent = KIND_LABEL[sp.kind] + ' · ' + sp.data.title;
     const panel = $('ov-main').querySelector('.panel');
@@ -217,11 +218,10 @@
         const elsewhere = busy.has(id) && !sp.assigned.includes(id);
         const isLead = prof && prof.leader === id;
         return '<button class="hero-chip' + (on ? ' on' : '') + (elsewhere ? ' dim' : '') + '" data-hero="' + id + '"' + (elsewhere ? ' disabled' : '') + '>' +
+          (elsewhere ? '<span class="out-badge">在外</span>' : '<span class="cost-badge">耗' + c + '</span>') +
           (h.attrs.yun >= 7 ? '<span class="fu-badge">福</span>' : '') +
-          (elsewhere ? '<span class="out-badge">在外</span>' : '') +
           seal(h) + '<b>' + h.name + (on ? ' ✓' : '') + '</b>' +
           '<span class="chip-row"><span class="chip ink">' + ATTR()[ev.key || 'yong'] + h.attrs[ev.key || 'yong'] + '</span>' +
-          '<span class="chip tag">耗' + c + '</span>' +
           (isLead ? '<span class="chip gold">领队</span>' : '') + '</span>' +
           '</button>';
       }).join('') + '</div>' +
