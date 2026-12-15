@@ -221,7 +221,9 @@
       pushLog(g, '【慕名】庄上威名远播，' + CFG.fameMen + '名好汉慕名来投，做了庄客。');
     }
     // 传闻过旬不散（v0.8.1）：open/scouted 持久保留，仅月末过期（见 settleXun）；每旬至多新开一个
-    const next = g.windows.slice().sort((a, b) => a.order - b.order)
+    // v0.8.3：同存上限4（=地图槽位数），满了就不再新开，避免"排队但看不见"的暗状态
+    const rumorLive = g.windows.filter(w => w.state === 'open' || w.state === 'scouted').length;
+    const next = rumorLive >= CFG.rumorSlots ? null : g.windows.slice().sort((a, b) => a.order - b.order)
       .find(w => w.state === 'pending' || (w.state === 'left' && g.xun >= w.cooldownUntil));
     if (next) next.state = 'open';
 
@@ -243,19 +245,19 @@
       g.spots.push({ uid: uid++, kind: 'event', data, assigned: [], resolved: false, alien: true, costPaid: 0 });
     }
     // 传闻常驻点位（v0.8.1一站式）：open未探明 / scouted已探明只请，金色光点挂庄门
-    // v0.8.2：多传闻错位排布，避免同坐标覆盖（已探明的"相请"被新传闻盖住的bug）
-    // 槽位6个覆盖首章可能的最大同存数；已探明者优先占前排槽，坐标跨旬稳定不跳动
+    // v0.8.3：4槽水平带布局（与全部点位统一求解，最小中心距50px>44热区），已探明者优先占首槽
+    // 槽位上限4：同屏点数受控，多余的传闻排队等位（不丢，仍持久保留）
     const rumorPos = [
-      { x: 66, y: 49 }, { x: 58, y: 55 }, { x: 72, y: 55 },
-      { x: 62, y: 43 }, { x: 76, y: 47 }, { x: 54, y: 47 },
+      { x: 52, y: 63 }, { x: 66, y: 74 }, { x: 20, y: 52 }, { x: 14, y: 63 },
     ];
     const rumorWins = g.windows.map((w, wi) => ({ w, wi }))
       .filter(x => x.w.state === 'open' || x.w.state === 'scouted')
       .sort((a, b) => (a.w.state === 'scouted' ? 0 : 1) - (b.w.state === 'scouted' ? 0 : 1) || a.wi - b.wi);
-    rumorWins.forEach((x, i) => {
-      const data = { ...rumorSpotData(x.w), pos: rumorPos[i % rumorPos.length] };
+    rumorWins.slice(0, CFG.rumorSlots).forEach((x, i) => {
+      const data = { ...rumorSpotData(x.w), pos: rumorPos[i] };
       g.spots.push({ uid: uid++, kind: 'rumor', winIdx: x.wi, assigned: [], resolved: false, costPaid: 0, data });
     });
+    g.rumorQueued = Math.max(0, rumorWins.length - CFG.rumorSlots);
     g.phase = 'plan';
     return g.spots;
   }

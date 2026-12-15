@@ -188,6 +188,17 @@ try {
   // R5 伪地图结构断言
   const allPos = [...spots].every(b => b.style.left && b.style.top);
   ok(allPos, '每个光点都有地图坐标');
+  // v0.8.3 热区自适应：jsdom 无 layout（clientWidth=0），直接驱动 resize 逻辑验缩放下限
+  {
+    const m = $('pond-map');
+    const setW = w => { Object.defineProperty(m, 'clientWidth', { value: w, configurable: true }); Object.defineProperty(m, 'clientHeight', { value: Math.round(w * 1.25), configurable: true }); window.dispatchEvent(new window.Event('resize')); };
+    setW(360);
+    ok(m.style.getPropertyValue('--hot') === '44px', '竖屏360宽 → 热区44px（上限，手指可点）');
+    setW(176);
+    ok(m.style.getPropertyValue('--hot') === '22px' && m.classList.contains('tight'), '横屏最窄176宽 → 热区缩到22px 且进 tight 紧凑态');
+    setW(360);
+    ok(!m.classList.contains('tight'), '回到宽图退出 tight 态');
+  }
   ok(!!$('pond-map').querySelector('.map-art') && $('pond-map').querySelectorAll('.place').length === 5, '手绘底图+5个书法地名存在');
   ok($('map-nodes').querySelectorAll('.node.urgent:not(.rumor)').length === 2, '未处理随机×2有urgent呼吸光晕（章回未决不脉冲，避免双重催促）');
   const recNode = $('map-nodes').querySelector('.node.rumor');

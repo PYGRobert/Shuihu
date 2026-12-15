@@ -37,27 +37,27 @@ const HEROES = {
 /* 常驻点位：每旬都在。v0.8：派人免扣银；cost=点位一次性银两开销（feast为dynamicCost动态）；
  * labor=可收庄客数；braves=可收乡勇数（仅勇武点位）；manpowerOnly=只收庄客（杂务d6）；noRoll=花银即成不掷骰 */
 const STATIONS = [
-  { id:'farm', title:'庄务耕作', kind:'常驻', pos:{x:74,y:47}, key:'zhi', dc:8, tags:['智','特'], max:2, labor:2, braves:0, cost:0, favorKind:'scheme',
+  { id:'farm', title:'庄务耕作', kind:'常驻', pos:{x:86,y:52}, key:'zhi', dc:8, tags:['智','特'], max:2, labor:2, braves:0, cost:0, favorKind:'scheme',
     text:'庄上田亩渔塘要人打理。派个稳妥的管着，粮米折银自有进项。',
     win:{ grain:45 }, lose:{ grain:15 },
     winText:'田渔打理得当，粮米折银入仓。', loseText:'收成平平，聊胜于无。' },
-  { id:'guanfu', title:'打点官府', kind:'常驻', pos:{x:63,y:29}, key:'zhi', dc:9, tags:['智'], max:1, labor:0, braves:0, cost:25, favorKind:'bribe',
+  { id:'guanfu', title:'打点官府', kind:'常驻', pos:{x:72,y:19}, key:'zhi', dc:9, tags:['智'], max:1, labor:0, braves:0, cost:25, favorKind:'bribe',
     text:'县里上下要打点，这份薄礼省不得。办得漂亮，官府那边自有照应。',
     win:{ axis:8 }, lose:{ axis:3 },
     winText:'礼到话到，县里卖了面子。', loseText:'礼收了，面子只给了一半。' },
-  { id:'drill', title:'操练巡庄', kind:'常驻', pos:{x:33,y:80}, key:'yong', dc:8, tags:['勇'], max:2, labor:3, braves:2, cost:10, favorKind:'fight', train:true,
+  { id:'drill', title:'操练巡庄', kind:'常驻', pos:{x:42,y:52}, key:'yong', dc:8, tags:['勇'], max:2, labor:3, braves:2, cost:10, favorKind:'fight', train:true,
     text:'庄客操练、水泊巡哨，长威望的正经事。费些银两置办器械，攒够十名庄客，便能练出一名乡勇跟随打斗。',
     win:{ prestige:3 }, lose:{ prestige:1 },
     winText:'操练有方，庄上声威渐涨。', loseText:'走了个过场，好歹没出岔子。' },
-  { id:'repair', title:'修庄缮屋', kind:'常驻', pos:{x:79,y:38}, key:'shen', dc:5, tags:[], max:3, labor:3, braves:0, manpowerOnly:true, cost:0,
+  { id:'repair', title:'修庄缮屋', kind:'常驻', pos:{x:76,y:41}, key:'shen', dc:5, tags:[], max:3, labor:3, braves:0, manpowerOnly:true, cost:0,
     text:'庄墙屋舍要人修修补补。好汉不屑干这个，庄客们人多手快。',
     win:{ grain:8 }, lose:{ grain:3 },
     winText:'庄墙补好了，省下一笔开销。', loseText:'修修停停，好歹能住。' },
-  { id:'fish', title:'水泊渔猎', kind:'常驻', pos:{x:24,y:72}, key:'shen', dc:6, tags:[], max:3, labor:3, braves:0, manpowerOnly:true, cost:0,
+  { id:'fish', title:'水泊渔猎', kind:'常驻', pos:{x:44,y:74}, key:'shen', dc:6, tags:[], max:3, labor:3, braves:0, manpowerOnly:true, cost:0,
     text:'八百里水泊的鱼虾，是庄上最稳的进项。撒网下笱，人越多收得越多。',
     win:{ grain:12 }, lose:{ grain:5 },
     winText:'鱼虾满篓，折了银两。', loseText:'风浪大了些，收成薄。' },
-  { id:'feast', title:'共赏酒宴', kind:'常驻', pos:{x:52,y:57}, key:'zhi', dc:0, tags:[], max:3, labor:0, braves:0, cost:0, dynamicCost:true, noRoll:true,
+  { id:'feast', title:'共赏酒宴', kind:'常驻', pos:{x:56,y:41}, key:'zhi', dc:0, tags:[], max:3, labor:0, braves:0, cost:0, dynamicCost:true, noRoll:true,
     text:'杀牛宰马，大碗喝酒。花些银两置办酒席，弟兄们同坐一席，人心便齐一分。',
     win:{}, lose:{},
     winText:'酒酣耳热，众好汉抚掌称快，人心齐了一分。', loseText:'酒酣耳热，众好汉抚掌称快，人心齐了一分。' }
@@ -65,23 +65,23 @@ const STATIONS = [
 
 /* 随机点位：每旬抽2个。v0.8 DC量程8-13；refugee流民收编+6（来源加大）；braves=乡勇助手槽（勇武） */
 const EVENTS = [
-  { id:'greed', title:'贪官索贿', kind:'随机', pos:{x:66,y:33}, key:'yong', dc:11, tags:['勇','智'], max:3, labor:0, braves:2,
+  { id:'greed', title:'贪官索贿', kind:'随机', pos:{x:52,y:19}, key:'yong', dc:11, tags:['勇','智'], max:3, labor:0, braves:2,
     text:'郓城县押司路过庄子，索要常例钱。不给怕要寻衅。',
     axisOnWin:-10, axisOnLose:-5, grainWin:0, grainLose:-20, prestigeWin:3,
     ignore:{ grain:-20, axis:2 }, ignoreText:'你闭门不见，押司冷笑而去，常例钱还是被讹了去。' },
-  { id:'rob', title:'劫富济贫', kind:'随机', pos:{x:57,y:62}, key:'yong', dc:10, tags:['勇'], max:3, labor:0, braves:2,
+  { id:'rob', title:'劫富济贫', kind:'随机', pos:{x:74,y:63}, key:'yong', dc:10, tags:['勇'], max:3, labor:0, braves:2,
     text:'探得山下有一伙客商，是贪官家眷，带着不义之财路过。劫是不劫？',
     axisOnWin:-15, axisOnLose:-8, grainWin:80, grainLose:0, prestigeWin:4,
     ignore:{}, ignoreText:'你按兵不动，那注不义之财从眼皮底下过去了。' },
-  { id:'refugee', title:'流民来投', kind:'随机', pos:{x:28,y:7}, key:'zhi', dc:9, tags:['智','特'], max:2, labor:0, braves:0,
+  { id:'refugee', title:'流民来投', kind:'随机', pos:{x:40,y:8}, key:'zhi', dc:9, tags:['智','特'], max:2, labor:0, braves:0,
     text:'黄河北岸决了口，一批流民路过庄外，拖家带口，只求一条活路。收编他们，庄上便多几双手。',
     axisOnWin:-6, axisOnLose:0, grainWin:-20, grainLose:-20, prestigeWin:4, manpowerWin:6,
     ignore:{}, ignoreText:'庄门紧闭，流民绕庄而去。你保了粮，他们继续往南走。' },
-  { id:'duel', title:'江湖仇杀', kind:'随机', pos:{x:28,y:57}, key:'yong', dc:11, tags:['勇'], max:3, labor:0, braves:2,
+  { id:'duel', title:'江湖仇杀', kind:'随机', pos:{x:10,y:41}, key:'yong', dc:11, tags:['勇'], max:3, labor:0, braves:2,
     text:'两伙江湖人在庄外械斗，伤了人，官司怕要连累到庄上。',
     axisOnWin:-8, axisOnLose:-4, grainWin:0, grainLose:-10, prestigeWin:3, manpowerLose:1,
     ignore:{ axis:-4 }, ignoreText:'你没出面，械斗惊动了官府，庄上被记了一笔。' },
-  { id:'spy', title:'官差探庄', kind:'随机', pos:{x:69,y:50}, key:'shen', dc:9, tags:['特','智'], max:2, labor:0, braves:0,
+  { id:'spy', title:'官差探庄', kind:'随机', pos:{x:50,y:30}, key:'shen', dc:9, tags:['特','智'], max:2, labor:0, braves:0,
     text:'有陌生人在庄外打听晁盖庄上的底细，形迹可疑。',
     axisOnWin:-4, axisOnLose:6, grainWin:0, grainLose:0, prestigeWin:2,
     ignore:{ axis:3 }, ignoreText:'你没理会，那人把庄上底细摸了个大概，回县里交差了。' }
@@ -89,7 +89,7 @@ const EVENTS = [
 
 /* 离心提示事件（v0.8）：有好汉好感< favorWarn 时，每旬挂一个，点名最低者。
  * 成+12 / 败+4 / 无人处理−6。kind:'alien' 走事件结算分支特判。 */
-const ALIEN_EVENT = { id:'alien', title:'弟兄离心', kind:'随机', pos:{x:46,y:40}, key:'shen', dc:6, tags:[], max:1, labor:0, braves:0,
+const ALIEN_EVENT = { id:'alien', title:'弟兄离心', kind:'随机', pos:{x:34,y:41}, key:'shen', dc:6, tags:[], max:1, labor:0, braves:0,
   text:'有弟兄近来闷闷不乐，席间也不言语，怕是与你生了嫌隙。去人说和说和，莫冷了人心。',
   favorWin:12, favorLose:4, ignoreFavor:-6,
   ignoreText:'你没理会，那弟兄愈发沉默，席间独自饮酒。' };
@@ -117,15 +117,15 @@ const WINDOWS = [
 
 /* 章回点位：xun1/xun2为抉择（不占派遣），xun3黄泥冈为举事（占派遣，必须派人，否则错过） */
 const MAINLINE = [
-  { xun:1, title:'七星聚义之始', pos:{x:74,y:43},
+  { xun:1, title:'七星聚义之始', pos:{x:78,y:30},
     text:'晁盖夜梦北斗七星坠于屋脊。刘唐来报生辰纲消息：北京梁中书搜刮十万贯不义之财，要送去东京与蔡京庆寿。取是不取？',
     choice:[ {label:'取！此乃不义之财', axis:-12, prestige:+4, note:'偏绿林 · 众好汉归心'},
              {label:'再议，风险太大', axis:+6, prestige:-2, note:'偏稳 · 报信人面上无光'} ] },
-  { xun:2, title:'定计', pos:{x:74,y:43},
+  { xun:2, title:'定计', pos:{x:78,y:30},
     text:'消息传开，来投的、献策的都说此财可取。计将安出？有人主张设局用药，不伤一人；也有人主张纠集好手，半路强劫。',
     choice:[ {label:'设局智取，不伤一人', axis:-4, prestige:+3, grain:-30, note:'耗粮置办药酒枣担 · 需庄上有会用计之人', flag:'plan_scheme'},
              {label:'半路强取，好汉动手', axis:-14, prestige:+2, note:'偏绿林 · 官府必追查 · 需武勇之士', flag:'plan_force'} ] },
-  { xun:3, title:'黄泥冈 · 生辰纲', kind:'climax', max:3, pos:{x:16,y:38},
+  { xun:3, title:'黄泥冈 · 生辰纲', kind:'climax', max:3, pos:{x:24,y:30},
     text:'杨志押着生辰纲到了黄泥冈。军汉们热渴难耐，卖酒的汉子挑着桶上岗来了。成败在此一举。',
     plans:{
       scheme:{ key:'zhi', dc:13, tags:['智','特'], favorKind:'scheme', braves:0,
@@ -158,7 +158,7 @@ const CFG = {
   braveAssist:2, trainMen:10, // 乡勇助手+2/张；10庄客训1乡勇
   famePrestige:16, fameMen:3, // 慕名而来：威望≥16每旬+3庄客（人力来源加大）
   songjiangUpkeepCut:0.15, likuiUpkeepMult:1.5, wuyongFarmBonus:0.2, // 银两钩子
-  eventsPerXun:2,
+  eventsPerXun:2, rumorSlots:4, // v0.8.3：传闻同屏槽位上限（=地图金点位数），满了不再新开
   assistDiv:4, // 好汉助手加值=floor(关键属性/4)
   dcTagCut:4, rerollYun:14, // 贵人相助门槛：人脉≥14失败重骰一次（原福佑，机制不变）
   pClamp:[0.05,0.95],

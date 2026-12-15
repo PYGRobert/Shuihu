@@ -42,7 +42,7 @@ body {
 /* 封面镜窗：水寨圆形裁切（评审v3 P1-9，样张已确认） */
 .cover-vignette {
   width: 160px; height: 160px; margin: 0 auto; border-radius: 50%;
-  background: url("cover-vignette.png?v=26") center / cover no-repeat;
+  background: url("cover-vignette.png?v=27") center / cover no-repeat;
   box-shadow: 2px 2px 0 rgba(43,38,32,0.10);
 }
 .cover .opt.big { max-width: 320px; margin: 0 auto; }
@@ -146,7 +146,7 @@ body {
 }
 .map-art {
   position: absolute; inset: 0;
-  background: url("map-v.jpg?v=26") center / cover no-repeat;
+  background: url("map-v.jpg?v=27") center / cover no-repeat;
 }
 /* 纸色统一罩+暗角：让底图与UI纸同温 */
 .pond-map::after {
@@ -168,9 +168,10 @@ body {
 .p-ridge { left: 6%; top: 27%; color: #7a4a20; }
 .p-river { left: 24%; top: 2%; writing-mode: horizontal-tb; letter-spacing: 2px; padding: 2px 6px; font-size: 11px; }
 .map-nodes { position: absolute; inset: 0; z-index: 2; }
-/* 光点：热区44px，视觉核心小圆点 + 呼吸光晕 */
+/* 光点：热区随图缩放（--hot 由 JS 按图宽算，基准44px），视觉核心小圆点 + 呼吸光晕
+ * v0.8.3：点位统一水平带布局（最小中心距50px@360宽），热区=min(44, 图宽×0.125) 保证不互叠 */
 .node {
-  position: absolute; width: 44px; height: 44px; padding: 0;
+  position: absolute; width: var(--hot, 44px); height: var(--hot, 44px); padding: 0;
   transform: translate(-50%, -50%);
   background: none; border: none; cursor: pointer; font-family: inherit;
   display: flex; align-items: center; justify-content: center;
@@ -227,6 +228,15 @@ body {
 }
 .pond-map.wide .node-name { opacity: 1; }
 .node.done .node-name { color: var(--ink-faint); }
+/* v0.8.3 窄图（热区<36px）：核心与徽标同比缩小，避免小热区里视觉挤满；名牌改为点击态浮出 */
+.pond-map.tight .node-core { width: 11px; height: 11px; }
+.pond-map.tight .node.main .node-core { width: 14px; height: 14px; }
+.pond-map.tight .node.rumor .node-core, .pond-map.tight .node.recruit .node-core { width: 13px; height: 13px; }
+.pond-map.tight .node-badge { min-width: 14px; height: 14px; line-height: 14px; font-size: 10px; top: 1px; right: 0; }
+.pond-map.tight .node-name { top: calc(var(--hot, 44px) * 0.72); font-size: 10px; padding: 0 4px; }
+/* 触摸选中态：点中但未松开时名牌先浮出，便于确认点对了没 */
+.node:active .node-name, .node:focus-visible .node-name { opacity: 1; z-index: 5; }
+.node:focus-visible { outline: 2px solid var(--seal); outline-offset: -2px; border-radius: 50%; }
 
 .map-legend {
   position: absolute; z-index: 3; left: 8px; bottom: 6px; display: flex; gap: 10px;

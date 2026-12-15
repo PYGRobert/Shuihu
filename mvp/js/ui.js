@@ -98,6 +98,11 @@
   function updateMapMode() {
     const m = $('pond-map');
     m.classList.toggle('wide', m.clientWidth > m.clientHeight * 1.25);
+    // v0.8.3：热区随图宽缩放，窄图（横屏最窄176px）也不会互叠误触
+    // 上限44（手指最小可点），下限22（仍大于视觉核心18px）
+    const hot = Math.max(22, Math.min(44, Math.round(m.clientWidth * 0.125)));
+    m.style.setProperty('--hot', hot + 'px');
+    m.classList.toggle('tight', hot < 36);
   }
   let mapWired = false;
   function wireMap() {

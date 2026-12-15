@@ -198,6 +198,76 @@ console.log('\n—— 传闻一站式·每人独立判定用例（v0.8.2） —�
   }
 }
 
+console.log('\n—— 点位可点性用例（v0.8.3 水平带布局） ——');
+{
+  // 地名签占位（与 style.css .p-* 对齐）：签半宽/半高 + 热区半径 内不得压点
+  const PLACES = [
+    { n: '水泊', x: 30, y: 76, w: 6, h: 13 }, { n: '州城', x: 87, y: 13, w: 6, h: 13 },
+    { n: '东溪村', x: 88, y: 40, w: 6, h: 13 }, { n: '山脊', x: 6, y: 27, w: 6, h: 13 },
+    { n: '河', x: 24, y: 2, w: 11, h: 5 },
+  ];
+  // 与 ui.updateMapMode 同式：hot = clamp(22, 图宽×0.125, 44)
+  const hotOf = w => Math.max(22, Math.min(44, Math.round(w * 0.125)));
+  function scan(spots, W, H) {
+    const hot = hotOf(W), bad = [], pressed = [];
+    let minD = Infinity;
+    spots.forEach((s, i) => {
+      const a = s.data.pos;
+      PLACES.forEach(q => {
+        const dx = Math.abs(a.x - q.x) / 100 * W, dy = Math.abs(a.y - q.y) / 100 * H;
+        if (dx < q.w / 100 * W / 2 + hot / 2 && dy < q.h / 100 * H / 2 + hot / 2) pressed.push(s.data.title + '压' + q.n);
+      });
+      for (let j = i + 1; j < spots.length; j++) {
+        const b = spots[j].data.pos;
+        const dx = Math.abs(a.x - b.x) / 100 * W, dy = Math.abs(a.y - b.y) / 100 * H;
+        minD = Math.min(minD, Math.hypot(dx, dy));
+        if (dx < hot && dy < hot) bad.push(s.data.title + '×' + spots[j].data.title);
+      }
+    });
+    return { bad, pressed, minD };
+  }
+  // 45 组（5种子×9旬）最坏同屏：传闻全探明保留 + 全员低好感触发离心
+  let overlap = 0, press = 0, worstMin = Infinity, maxSpots = 0;
+  [11, 5, 31, 42, 777].forEach(seed => {
+    const g = E.newGame(seed);
+    for (let x = 1; x <= 9; x++) {
+      g.xun = x; E.startXun(g);
+      g.roster.forEach(id => g.heroes[id].favor = 5);
+      g.windows.forEach(w => { if (w.state === 'open') w.state = 'scouted'; });
+      g.xun = x; E.startXun(g);
+      const r = scan(g.spots, 360, 450);
+      overlap += r.bad.length; press += r.pressed.length;
+      worstMin = Math.min(worstMin, r.minD); maxSpots = Math.max(maxSpots, g.spots.length);
+    }
+  });
+  assert(overlap === 0, '竖屏360×450：45组最坏同屏（最多' + maxSpots + '点）热区零重叠');
+  assert(press === 0, '所有点位不压图书法地名签');
+  assert(worstMin >= 48, '最小中心距 ' + worstMin.toFixed(0) + 'px ≥ 48（热区44+余量）');
+  // 窄图自适应：横屏最窄176宽时热区缩到22px，仍不互叠
+  {
+    const g = E.newGame(5); g.xun = 4; E.startXun(g);
+    g.windows.forEach(w => { if (w.state === 'open') w.state = 'scouted'; });
+    g.roster.forEach(id => g.heroes[id].favor = 5);
+    E.startXun(g);
+    [[320, 400, '小屏320'], [256, 320, '横屏中256'], [176, 220, '横屏最窄176']].forEach(([w, h, lab]) => {
+      const r = scan(g.spots, w, h);
+      assert(r.bad.length === 0 && r.pressed.length === 0, lab + '：热区' + hotOf(w) + 'px 自适应后零重叠零压签');
+    });
+  }
+  // 传闻同屏上限=槽位数，不产生"排队但看不见"的暗状态
+  {
+    const g = E.newGame(7);
+    let ok = true;
+    for (let x = 1; x <= 9; x++) {
+      g.xun = x; E.startXun(g);
+      const live = g.windows.filter(w => w.state === 'open' || w.state === 'scouted').length;
+      const ru = g.spots.filter(s => s.kind === 'rumor').length;
+      if (live > D.CFG.rumorSlots || ru !== live) ok = false;
+    }
+    assert(ok, '传闻同存≤' + D.CFG.rumorSlots + '且全部挂图（无隐形排队）');
+  }
+}
+
 console.log('\n—— 酒宴/人心/出走用例（v0.8） ——');
 {
   const g = E.newGame(13);
