@@ -388,8 +388,6 @@ body {
 .sum { font-size: 12px; color: var(--ink-soft); background: var(--paper-deep); border-radius: 4px; padding: 8px; margin: 8px 0; }
 .err { color: var(--seal); font-size: 13px; margin: 6px 0; }
 .recruit { border-bottom: 1px dashed var(--line); padding-bottom: 8px; margin-bottom: 8px; }
-.log-line { font-size: 13px; line-height: 1.8; border-bottom: 1px dashed var(--line); padding: 6px 0; }
-.log-line small { color: var(--ink-faint); margin-right: 6px; }
 .ending { text-align: center; padding: 12px 0; }
 .star-name { font-size: 24px; font-weight: 700; color: var(--seal); letter-spacing: 3px; margin-bottom: 14px; }
 .verdict { font-size: 26px; font-weight: 700; text-align: center; letter-spacing: 6px; margin: 10px 0; }
