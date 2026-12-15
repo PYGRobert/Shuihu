@@ -42,7 +42,7 @@ body {
 /* 封面镜窗：水寨圆形裁切（评审v3 P1-9，样张已确认） */
 .cover-vignette {
   width: 160px; height: 160px; margin: 0 auto; border-radius: 50%;
-  background: url("cover-vignette.png?v=22") center / cover no-repeat;
+  background: url("cover-vignette.png?v=23") center / cover no-repeat;
   box-shadow: 2px 2px 0 rgba(43,38,32,0.10);
 }
 .cover .opt.big { max-width: 320px; margin: 0 auto; }
@@ -146,7 +146,7 @@ body {
 }
 .map-art {
   position: absolute; inset: 0;
-  background: url("map-v.jpg?v=22") center / cover no-repeat;
+  background: url("map-v.jpg?v=23") center / cover no-repeat;
 }
 /* 纸色统一罩+暗角：让底图与UI纸同温 */
 .pond-map::after {
@@ -462,6 +462,21 @@ body {
 .pass-row { text-align: right; margin: 2px 0 4px; }
 .pass-link { color: var(--ink-soft); }
 .like-row { margin: 8px 0; }
+/* 人力卡：灰墨小签（与好汉印章区分），兵=墨底，庄客=纸底虚线 */
+.labor-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.labor-label { font-size: 12px; color: var(--ink-soft); font-weight: 700; }
+.labor-row small { font-size: 11px; color: var(--ink-faint); width: 100%; }
+.labor-chip {
+  width: 34px; height: 34px; border-radius: 4px; cursor: pointer; font-family: inherit;
+  font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--paper-deep); color: var(--ink-soft); border: 1px dashed var(--line);
+  transition: transform 0.1s ease;
+}
+.labor-chip.soldier { background: var(--ink-soft); color: var(--paper); border-style: solid; }
+.labor-chip.on { border: 2px solid var(--seal); background: var(--seal-soft); color: var(--seal); }
+.labor-chip.dim { opacity: 0.5; }
+.labor-chip:active:not(:disabled):not(.static) { transform: scale(0.92); }
+.labor-chip.static { cursor: default; }
 /* 蓝色chip（智谋喜恶等） */
 .chip.blue { color: #2f5d7c; background: #dde7ee; border-color: rgba(47,93,124,0.35); }
 .hc-name { font-size: 20px; letter-spacing: 2px; display: block; }
