@@ -133,7 +133,7 @@ body {
 }
 .map-art {
   position: absolute; inset: 0;
-  background: url("map-v.jpg?v=7") center / cover no-repeat;
+  background: url("map-v.jpg?v=8") center / cover no-repeat;
 }
 /* 轻微的纸色统一罩，压住图片与UI的色差 */
 .pond-map::after {
@@ -163,12 +163,13 @@ body {
   display: flex; align-items: center; justify-content: center;
 }
 .node-core {
-  position: relative; width: 15px; height: 15px; border-radius: 50%;
-  border: 2px solid var(--paper); transition: transform 0.14s ease;
+  position: relative; width: 14px; height: 14px; border-radius: 50%;
+  flex: 0 0 auto; aspect-ratio: 1 / 1; /* 防flex/名牌挤压成椭圆 */
+  border: 1px solid rgba(244,239,228,0.85); transition: transform 0.14s ease;
 }
-.node.station .node-core { background: var(--ink); box-shadow: 0 0 0 2px rgba(244,239,228,0.9), 0 0 10px 3px rgba(43,38,32,0.5); }
-.node.event .node-core { background: #2f8a52; box-shadow: 0 0 0 2px rgba(244,239,228,0.9), 0 0 12px 4px rgba(47,138,82,0.65); }
-.node.main .node-core { background: #c23a22; box-shadow: 0 0 0 2px rgba(244,239,228,0.95), 0 0 16px 6px rgba(194,58,34,0.7); width: 20px; height: 20px; }
+.node.station .node-core { background: var(--ink); box-shadow: 0 0 8px 2px rgba(43,38,32,0.55); }
+.node.event .node-core { background: #2f8a52; box-shadow: 0 0 10px 3px rgba(47,138,82,0.7); }
+.node.main .node-core { background: #c23a22; box-shadow: 0 0 13px 4px rgba(194,58,34,0.75); width: 18px; height: 18px; }
 .node:active .node-core { transform: scale(0.85); }
 .node.done .node-core { background: var(--line); box-shadow: none; opacity: 0.55; }
 .node.done { opacity: 0.75; }
@@ -194,6 +195,9 @@ body {
   font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; padding: 0 3px;
 }
 .node.main .node-badge { background: var(--seal); }
+/* 聚义来投：金色光点 */
+.node.recruit .node-core { background: #b8860b; box-shadow: 0 0 11px 4px rgba(184,134,11,0.7); width: 16px; height: 16px; }
+.node.urgent.recruit .node-core { color: #b8860b; }
 /* 光点下小名牌（横屏才显示，竖屏靠点开） */
 .node-name {
   position: absolute; top: 34px; left: 50%; transform: translateX(-50%);
@@ -213,6 +217,7 @@ body {
 .lg.red { background: var(--seal); }
 .lg.ink { background: var(--ink); }
 .lg.green { background: var(--jade); }
+.lg.gold { background: #b8860b; }
 .map-rotate {
   position: absolute; z-index: 3; right: 6px; bottom: 6px; width: 32px; height: 32px;
   border: 1px solid var(--line); border-radius: 4px; background: rgba(244,239,228,0.86);
