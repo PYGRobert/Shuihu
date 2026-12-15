@@ -317,8 +317,17 @@
     return { ok: true, name: h.name };
   }
 
+  /* 不见来人：UI不再直写状态（评审v3 玩法侧3） */
+  function passRecruit(g, winIdx) {
+    const w = g.windows[winIdx];
+    if (!w || w.state !== 'open') return { error: '窗口未开' };
+    w.state = 'left'; w.cooldownUntil = g.xun + CFG.windowCooldown;
+    pushLog(g, '【聚义】你不见那位来人，由他去了。日后再有消息。');
+    return { ok: true };
+  }
+
   const API = { newGame, startXun, spotById, spotEv, climaxPlan, resolveMain, assign, unassign, validateAssign,
-    settleXun, recruit, successCalc, diceProfile, rollDice, effectiveCost, budgetLeft, busyHeroes, freeHeroes,
+    settleXun, recruit, passRecruit, successCalc, diceProfile, rollDice, effectiveCost, budgetLeft, busyHeroes, freeHeroes,
     favorAccount, makeRng };
   if (typeof module !== 'undefined') module.exports = API;
   root.ENGINE = API;
