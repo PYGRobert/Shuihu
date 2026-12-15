@@ -46,7 +46,7 @@ let rateChecked = false, favorChecked = false, unassignChecked = false, elsewher
 
 /* 打开点位并按可用预算派驻（点非disabled且未选中的好汉，直到派驻可点或没人可点） */
 async function assignSpot(uid) {
-  const spotBtn = $('map-strip').querySelector('[data-spot="' + uid + '"]');
+  const spotBtn = $('map-nodes').querySelector('[data-spot="' + uid + '"]');
   if (!spotBtn) { errors.push('点位卡缺失 uid=' + uid); return; }
   click(spotBtn);
   if (!ovOpen()) { errors.push('点位弹窗未打开 uid=' + uid); return; }
@@ -125,14 +125,16 @@ async function playSettle() {
 try {
   click($('btn-start'));
   ok($('main').style.display !== 'none', '开始游戏，主界面显示');
-  const spots = $('map-strip').querySelectorAll('[data-spot]');
-  ok(spots.length === 6, '舆图点位×6（章回1+常驻3+随机2），实际' + spots.length);
-  ok($('map-strip').querySelectorAll('.spot.station').length === 3, '常驻点位×3');
-  ok($('map-strip').querySelectorAll('.spot.event').length === 2, '随机点位×2');
-  ok($('map-strip').querySelectorAll('.spot.main').length === 1, '章回点位×1');
-  // R4 手感结构断言
-  ok($('map-dots').querySelectorAll('[data-dot]').length === spots.length, '横滑指示点与点位一一对应');
-  ok($('map-strip').querySelectorAll('.spot.urgent').length === 2, '未处理随机×2有urgent脉冲提示（章回未决不脉冲，避免双重催促）');
+  const spots = $('map-nodes').querySelectorAll('[data-spot]');
+  ok(spots.length === 6, '伪地图光点×6（章回1+常驻3+随机2），实际' + spots.length);
+  ok($('map-nodes').querySelectorAll('.node.station').length === 3, '常驻光点×3');
+  ok($('map-nodes').querySelectorAll('.node.event').length === 2, '随机光点×2');
+  ok($('map-nodes').querySelectorAll('.node.main').length === 1, '章回光点×1');
+  // R5 伪地图结构断言
+  const allPos = [...spots].every(b => b.style.left && b.style.top);
+  ok(allPos, '每个光点都有地图坐标');
+  ok(!!$('pond-map').querySelector('.map-art'), '水墨底图SVG存在');
+  ok($('map-nodes').querySelectorAll('.node.urgent').length === 2, '未处理随机×2有urgent呼吸光晕（章回未决不脉冲，避免双重催促）');
   ok($('btn-action').textContent.includes('章回未决'), '章回未决时主按钮明示原因（实际：' + $('btn-action').textContent + '）');
 
   let reachedEnding = false, anyDice = false, anyConsequence = false;
@@ -141,9 +143,8 @@ try {
     // 章回未决时结算按钮disabled（仅第1旬验证）
     if (xun === 1) ok($('btn-action').disabled, '章回未决：旬末结算disabled');
     const g = window.ENGINE ? null : null; // 引擎状态经UI间接驱动
-    const uids = [...$('map-strip').querySelectorAll('[data-spot]')].map(b => +b.dataset.spot);
     // 先章回（uid最小），再随机，再常驻
-    const kinds = [...$('map-strip').querySelectorAll('[data-spot]')].map(b => ({ uid: +b.dataset.spot, cls: b.className }));
+    const kinds = [...$('map-nodes').querySelectorAll('[data-spot]')].map(b => ({ uid: +b.dataset.spot, cls: b.className }));
     const order = [
       ...kinds.filter(k => k.cls.includes('main')),
       ...kinds.filter(k => k.cls.includes('event')),
@@ -160,7 +161,7 @@ try {
       ok(unassignChecked || true, '撤回路径已覆盖');
       ok($('v-busy').textContent.includes('在外'), '状态栏显示在外人数');
       ok(window.document.documentElement.classList.contains('ov-lock') === false, '弹窗全关后底页滚动解锁');
-      const urgentLeft = $('map-strip').querySelectorAll('.spot.urgent').length;
+      const urgentLeft = $('map-nodes').querySelectorAll('.node.urgent').length;
       const btnTxt = $('btn-action').textContent;
       ok(urgentLeft === 0 ? btnTxt === '旬末结算' : btnTxt.includes(urgentLeft + '处无人'),
         '主按钮与无人点位数一致（无人' + urgentLeft + '，按钮：' + btnTxt + '）');
@@ -183,7 +184,7 @@ try {
     anyConsequence = anyConsequence || r.sawConsequence;
     if (r.ending) { reachedEnding = true; break; }
     ok(!ovOpen(), '汇总结算后进入下一旬布防');
-    ok($('map-strip').querySelectorAll('[data-spot]').length >= 5, '新旬舆图已重挂点位');
+    ok($('map-nodes').querySelectorAll('[data-spot]').length >= 5, '新旬伪地图已重挂光点');
   }
   ok(reachedEnding && body().textContent.includes('客星'), '三旬结局画面出现');
   ok(anyDice, '结算演出含掷骰动画');

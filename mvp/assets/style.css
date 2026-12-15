@@ -25,7 +25,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 .cover, .main {
-  max-width: 420px; margin: 0 auto; min-height: 100vh; min-height: 100dvh;
+  width: 100%; max-width: none; margin: 0; min-height: 100vh; min-height: 100dvh;
   background: var(--paper);
   background-image: radial-gradient(circle at 20% 10%, rgba(107,98,87,0.04) 0, transparent 40%),
                     radial-gradient(circle at 85% 90%, rgba(107,98,87,0.05) 0, transparent 45%);
@@ -124,47 +124,103 @@ body {
   font-size: 13px; font-weight: 700; letter-spacing: 1px;
   border-bottom: 2px solid var(--ink); padding-bottom: 6px; margin-bottom: 10px;
 }
-/* 横滑：惯性+吸附+隐藏滚动条，右侧渐隐提示还有点位 */
-.map-scroll {
-  overflow-x: auto; -webkit-overflow-scrolling: touch;
-  scroll-snap-type: x proximity; overscroll-behavior-x: contain;
-  scrollbar-width: none; padding: 2px 2px 8px;
-  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent);
-  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent);
+/* —— 苏丹式伪地图：光点事件 + 水墨底图 —— */
+.pond-map {
+  position: relative; width: 100%; aspect-ratio: 16 / 10;
+  border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+  background: linear-gradient(160deg, #efe9db 0%, #e6dfcd 55%, #ded6c2 100%);
+  box-shadow: inset 0 0 40px rgba(107,98,87,0.14);
 }
-.map-scroll::-webkit-scrollbar { display: none; }
-.map-scroll.at-end { -webkit-mask-image: none; mask-image: none; }
-.map-strip { display: flex; gap: 10px; min-width: min-content; }
-.spot {
-  position: relative; flex: 0 0 132px; min-height: 128px; scroll-snap-align: start;
-  background: var(--paper); border: 1px solid var(--line); border-radius: 6px;
-  padding: 10px 8px 8px; font-family: inherit; color: var(--ink); cursor: pointer; text-align: left;
-  box-shadow: 2px 2px 0 rgba(43,38,32,0.06);
-  display: flex; flex-direction: column; gap: 5px;
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
+.map-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map-art .water { fill: rgba(58,107,74,0.13); stroke: rgba(58,107,74,0.3); stroke-width: 0.3; }
+.map-art .shore { fill: none; stroke: rgba(43,38,32,0.32); stroke-width: 0.45; stroke-dasharray: 1.6 1.2; }
+.map-art .hill { fill: rgba(107,98,87,0.18); stroke: rgba(43,38,32,0.3); stroke-width: 0.3; }
+.map-art .road { fill: none; stroke: rgba(43,38,32,0.24); stroke-width: 0.4; stroke-dasharray: 2 1.6; }
+.map-art .town { fill: rgba(166,63,46,0.16); stroke: rgba(43,38,32,0.4); stroke-width: 0.35; }
+.map-art .map-label { font-size: 3.1px; fill: #6b6257; font-family: inherit; letter-spacing: 0.3px; }
+
+.map-nodes { position: absolute; inset: 0; }
+/* 光点：热区44px，视觉核心小圆点 + 呼吸光晕 */
+.node {
+  position: absolute; width: 44px; height: 44px; padding: 0;
+  transform: translate(-50%, -50%);
+  background: none; border: none; cursor: pointer; font-family: inherit;
+  display: flex; align-items: center; justify-content: center;
 }
-.spot:active { transform: scale(0.96); box-shadow: 1px 1px 0 rgba(43,38,32,0.1); }
-.spot.main { border-top: 3px solid var(--seal); }
-.spot.station { border-top: 3px solid var(--ink-soft); }
-.spot.event { border-top: 3px solid var(--jade); border-style: solid; }
-.spot.done { opacity: 0.6; }
-.spot.urgent { animation: spot-pulse 1.6s ease-in-out infinite; }
-@keyframes spot-pulse {
-  0%, 100% { box-shadow: 2px 2px 0 rgba(43,38,32,0.06); }
-  50% { box-shadow: 0 0 0 3px rgba(166,63,46,0.28); }
+.node-core {
+  position: relative; width: 15px; height: 15px; border-radius: 50%;
+  border: 2px solid var(--paper); transition: transform 0.14s ease;
 }
-@media (prefers-reduced-motion: reduce) { .spot.urgent { animation: none; box-shadow: 0 0 0 2px rgba(166,63,46,0.35); } }
-.spot-kind { font-size: 11px; color: var(--ink-faint); letter-spacing: 2px; }
-.spot.main .spot-kind { color: var(--seal); font-weight: 700; }
-.spot-title { font-size: 14px; line-height: 1.4; }
-.spot-status { margin-top: auto; }
-.spot-status .chip { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.spot-meta { font-size: 11px; color: var(--ink-faint); }
-/* 点位指示点：横滑时知道身在何处 */
-.map-dots { display: flex; justify-content: center; gap: 7px; margin-top: 2px; }
-.map-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--line); border: none; padding: 0; cursor: pointer; transition: background 0.2s, transform 0.2s; }
-.map-dot.on { background: var(--seal); transform: scale(1.35); }
-.map-tip { font-size: 11px; color: var(--ink-faint); text-align: center; margin-top: 4px; }
+.node.station .node-core { background: var(--ink); box-shadow: 0 0 8px 2px rgba(43,38,32,0.4); }
+.node.event .node-core { background: var(--jade); box-shadow: 0 0 9px 3px rgba(58,107,74,0.5); }
+.node.main .node-core { background: var(--seal); box-shadow: 0 0 12px 4px rgba(166,63,46,0.55); width: 19px; height: 19px; }
+.node:active .node-core { transform: scale(0.85); }
+.node.done .node-core { background: var(--line); box-shadow: none; opacity: 0.55; }
+.node.done { opacity: 0.75; }
+/* 未处理：呼吸光晕（urgency 唯一动效） */
+.node.urgent .node-core::after {
+  content: ''; position: absolute; inset: -7px; border-radius: 50%;
+  border: 2px solid currentColor; opacity: 0.6; animation: node-pulse 1.8s ease-out infinite;
+}
+.node.urgent.event .node-core { color: var(--jade); }
+.node.urgent.main .node-core { color: var(--seal); }
+@keyframes node-pulse {
+  0% { transform: scale(0.7); opacity: 0.7; }
+  70% { transform: scale(1.5); opacity: 0; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .node.urgent .node-core::after { animation: none; opacity: 0.5; transform: scale(1.15); }
+}
+/* 派驻人数徽标 */
+.node-badge {
+  position: absolute; top: 4px; right: 3px; min-width: 17px; height: 17px;
+  border-radius: 9px; background: var(--ink); color: var(--paper);
+  font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; padding: 0 3px;
+}
+.node.main .node-badge { background: var(--seal); }
+/* 光点下小名牌（横屏才显示，竖屏靠点开） */
+.node-name {
+  position: absolute; top: 34px; left: 50%; transform: translateX(-50%);
+  font-size: 10px; color: var(--ink); white-space: nowrap;
+  background: rgba(244,239,228,0.86); border-radius: 3px; padding: 1px 4px;
+  pointer-events: none; opacity: 0; transition: opacity 0.2s;
+}
+.pond-map.wide .node-name { opacity: 1; }
+.node.done .node-name { color: var(--ink-faint); }
+
+.map-legend {
+  position: absolute; left: 8px; bottom: 6px; display: flex; gap: 10px;
+  font-size: 10px; color: var(--ink-soft);
+  background: rgba(244,239,228,0.78); border-radius: 4px; padding: 3px 7px;
+}
+.map-legend i.lg { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 3px; vertical-align: middle; }
+.lg.red { background: var(--seal); }
+.lg.ink { background: var(--ink); }
+.lg.green { background: var(--jade); }
+.map-rotate {
+  position: absolute; right: 6px; bottom: 6px; width: 32px; height: 32px;
+  border: 1px solid var(--line); border-radius: 4px; background: rgba(244,239,228,0.86);
+  color: var(--ink-soft); font-size: 15px; cursor: pointer; font-family: inherit;
+}
+/* 横屏：地图吃掉剩余高度，光点名牌常显 */
+@media (orientation: landscape) {
+  .cover, .main { padding: 10px 14px; }
+  .topbar { padding-bottom: 6px; margin-bottom: 8px; }
+  .axis-strip { padding: 8px 0; margin: -4px 0; }
+  .axis-read { margin-bottom: 6px; }
+  .statbar { margin-bottom: 8px; }
+  .map-head { margin-bottom: 6px; padding-bottom: 4px; }
+  .pond-map { aspect-ratio: auto; height: calc(100dvh - 196px); min-height: 220px; }
+  .map-tip { display: none; }
+  .bottombar { margin-top: 8px; padding: 6px 0 calc(6px + env(safe-area-inset-bottom, 0px)); }
+  .opt.big { padding: 10px; font-size: 15px; }
+  .overlay { align-items: center; padding: 12px; }
+  .panel { max-width: 520px; max-height: 92dvh; border-radius: 8px; animation: none; }
+}
+@media (max-width: 480px) and (orientation: portrait) {
+  .pond-map { aspect-ratio: 4 / 5; }
+}
 .opt {
   display: block; width: 100%; text-align: left; font-family: inherit;
   background: var(--paper); border: 1px solid var(--line); border-radius: 4px;
