@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>梁山客星 · MVP</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<section id="cover" class="cover">
+  <div class="ink-title">
+    <h1>梁山客星</h1>
+    <p class="sub">石碣背面 · 第109位好汉</p>
+  </div>
+  <p class="prologue">洪太尉误走妖魔，一百零八道金光散入四方。<br>
+  另有一颗客星，坠入八百里水泊。<br>
+  天书名单之外，你的名字尚未刻下。</p>
+  <button id="btn-start" class="opt primary big">入江湖</button>
+  <p class="mvp-note">MVP · 首章三旬 · 数值皆为待验 placeholder</p>
+</section>
+
+<section id="main" class="main" style="display:none">
+  <header class="topbar">
+    <span id="v-xun">—</span>
+    <span class="chapter">第一章 · 智取生辰纲</span>
+  </header>
+
+  <button class="axis-strip" id="btn-axis-strip">
+    <span class="axis-cap red">绿林</span>
+    <div class="axis-track">
+      <div class="axis-half red"></div><div class="axis-half green"></div>
+      <span class="axis-mid"></span>
+      <span class="axis-marker" id="axis-marker"></span>
+    </div>
+    <span class="axis-cap green">官府</span>
+  </button>
+  <div class="axis-read" id="axis-read">—</div>
+
+  <div class="statbar">
+    <span class="stat">威望 <b id="v-prestige">—</b></span>
+    <span class="stat">钱粮 <b id="v-grain">—</b></span>
+    <button class="stat btn" id="btn-roster">好汉录 <b id="v-roster">—</b><span id="v-busy"></span> ›</button>
+    <button class="stat btn" id="btn-recruit">聚义 <b id="v-recruit">—</b> ›</button>
+  </div>
+
+  <div class="map-head"><span>水泊舆图 · 本旬点位</span><button class="link" id="btn-log">庄务日志 ›</button></div>
+  <div class="map-scroll" id="map-scroll">
+    <div class="map-strip" id="map-strip"></div>
+  </div>
+  <div class="map-dots" id="map-dots"></div>
+  <p class="map-tip">横滑看全部点位 · 派人外出驻旬，旬末统一结算</p>
+
+  <div class="bottombar">
+    <button id="btn-action" class="opt primary big">旬末结算</button>
+  </div>
+</section>
+
+<div id="ov-main" class="overlay" style="display:none">
+  <div class="panel">
+    <div class="panel-head"><span id="ov-title">—</span><button id="ov-close" class="close">×</button></div>
+    <div class="panel-body" id="ov-body"></div>
+  </div>
+</div>
+
+<div id="ov-sub" class="overlay sub" style="display:none">
+  <div class="panel">
+    <div class="panel-head"><span id="sub-title">—</span><button id="sub-close" class="close">×</button></div>
+    <div class="panel-body" id="sub-body"></div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

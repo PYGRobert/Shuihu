@@ -1,0 +1,13 @@
+{
+  "name": "shuihu-mvp",
+  "version": "0.3.0",
+  "private": true,
+  "description": "梁山客星 MVP 验证工具依赖（游戏本体纯静态无需构建）",
+  "scripts": {
+    "verify": "node mvp/tools/verify.js",
+    "smoke": "node mvp/tools/smoke-dom.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  }
+}
