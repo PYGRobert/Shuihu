@@ -95,7 +95,6 @@
       $('map-nodes').insertAdjacentHTML('beforeend',
         '<button class="node recruit urgent" data-recruit="1" style="left:66%;top:49%" aria-label="有人来投">' +
         '<span class="node-core"></span>' +
-        '<span class="node-badge">' + openWins + '</span>' +
         '<span class="node-name">有人来投</span></button>');
       $('map-nodes').querySelector('[data-recruit]').onclick = () => showRecruit();
     }
