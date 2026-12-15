@@ -168,13 +168,13 @@ try {
       ok(urgentLeft === 0 ? btnTxt === '旬末结算' : btnTxt.includes(urgentLeft + '处无人'),
         '主按钮与无人点位数一致（无人' + urgentLeft + '，按钮：' + btnTxt + '）');
     }
-    // 聚义：从地图金色光点点开（第1旬），其余旬用状态栏按钮
-    if (xun === 1) {
-      const rn = $('map-nodes').querySelector('[data-recruit]');
-      if (rn) { click(rn); ok($('ov-title').textContent.includes('聚义'), '聚义光点可点开聚义弹窗'); }
-      else click($('btn-recruit'));
-    } else click($('btn-recruit'));
-    if (ovOpen()) {
+    // 聚义：唯一入口=地图金色光点（按钮已撤）
+    const rn = $('map-nodes').querySelector('[data-recruit]');
+    if (rn) {
+      click(rn);
+      if (xun === 1) ok($('ov-title').textContent.includes('聚义'), '聚义光点可点开聚义弹窗');
+    }
+    if (rn && ovOpen()) {
       const rec = body().querySelector('[data-rec]');
       if (rec) {
         click(rec);
@@ -201,10 +201,12 @@ try {
   click($('btn-roster'));
   ok($('ov-title').textContent.includes('好汉录'), '好汉录可打开');
   const heroBtn = body().querySelector('[data-roster]');
+  ok(!!body().querySelector('.chip-portrait'), '好汉录小按钮带肖像');
   if (!heroBtn) errors.push('好汉录内无个人按钮');
   else {
     click(heroBtn);
     ok($('ov-sub').style.display !== 'none' && $('sub-body').textContent.includes('驱使'), '个人详情可点开');
+    ok(!!$('sub-body').querySelector('.portrait'), '详情大卡带72px肖像');
     click($('sub-ok'));
   }
   click($('ov-close'));
