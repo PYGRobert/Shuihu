@@ -31,7 +31,7 @@
   }
   function fxChips(fx) {
     const c = [];
-    if (fx.grain) c.push('<span class="chip gold">粮' + (fx.grain > 0 ? '+' : '−') + Math.abs(fx.grain) + '</span>');
+    if (fx.grain) c.push('<span class="chip gold">银' + (fx.grain > 0 ? '+' : '−') + Math.abs(fx.grain) + '</span>');
     if (fx.prestige) c.push('<span class="chip ink">望' + (fx.prestige > 0 ? '+' : '−') + Math.abs(fx.prestige) + '</span>');
     if (fx.axis) c.push(fx.axis < 0
       ? '<span class="chip red">绿林+' + (-fx.axis) + '</span>'
@@ -59,6 +59,8 @@
     $('v-prestige').innerHTML = E.budgetLeft(g) + '<small>/' + g.prestige + '</small>';
     $('v-grain').textContent = g.grain;
     $('v-roster').textContent = g.roster.length;
+    const lp = E.laborPool(g);
+    $('v-labor').innerHTML = lp ? '<b>' + lp + '</b>' + (g.labor.soldiers ? '<small>含兵' + g.labor.soldiers + '</small>' : '') : '<b>0</b>';
     const busyN = E.busyHeroes(g).size;
     $('v-busy').innerHTML = busyN ? '<span class="chip ink">在外' + busyN + '</span>' : '';
     renderMap();
@@ -190,47 +192,56 @@
     });
   }
 
-  /* —— 派驻面板 —— */
+  /* —— 派驻面板（v0.7：好汉免扣银+人力卡行+骰账区间期望） —— */
   function renderAssign() {
     const sp = curSpot, ev = E.spotEv(g, sp);
     const busy = E.busyHeroes(g);
     const prof = sel.length ? E.diceProfile(g, ev, sel) : null;
     const err = sel.length ? E.validateAssign(g, sp, sel) : null;
-    let cost = 0, newGrain = sp.data.cost || 0;
-    sel.forEach(id => { cost += E.effectiveCost(g, id); newGrain += g.heroes[id].grain; });
-    const covered = new Set(sel.map(id => g.heroes[id].tag).filter(t => ev.tags.includes(t)));
-    /* 门槛特质染印章四色（全金/勇红/智蓝/特绿），与好汉印章同色即"对口" */
-    const needRow = '<div class="need-row">' + ev.tags.map(t =>
+    const covered = new Set(sel.filter(id => !E.isLabor(id)).map(id => g.heroes[id].tag).filter(t => ev.tags.includes(t)));
+    const needRow = ev.tags.length ? '<div class="need-row">' + ev.tags.map(t =>
       '<span class="need-tag ' + (TAG_CLS[t] || 'red') + (covered.has(t) ? ' ok' : '') + '">' + t + (covered.has(t) ? ' ✓' : ' ✗') + '</span>'
-    ).join('') + '<small>' + (covered.size === ev.tags.length ? '门槛尽减' : '每路−4') + '</small></div>';
+    ).join('') + '<small>' + (covered.size === ev.tags.length ? '门槛尽减' : '每路−4') + '</small></div>' : '';
     $('ov-title').textContent = KIND_LABEL[sp.kind] + ' · ' + sp.data.title;
     const panel = $('ov-main').querySelector('.panel');
-    const keepScroll = panel.scrollTop; // 重绘止血：点选不跳顶（评审v3 P0-4）
+    const keepScroll = panel.scrollTop;
+    const heroRow = sp.data.manpowerOnly ? '' : '<div class="hero-row">' + g.roster.map(id => {
+      const h = g.heroes[id];
+      const on = sel.includes(id);
+      const elsewhere = busy.has(id) && !sp.assigned.includes(id);
+      const isLead = prof && prof.leader === id;
+      return '<button class="hero-chip' + (on ? ' on' : '') + (elsewhere ? ' dim' : '') + '" data-hero="' + id + '"' + (elsewhere ? ' disabled' : '') + '>' +
+        (elsewhere ? '<span class="out-badge">在外</span>' : '') +
+        (h.attrs.yun >= D.CFG.rerollYun ? '<span class="fu-badge">福</span>' : '') +
+        seal(h) + '<b>' + h.name + (on ? ' ✓' : '') + '</b>' +
+        '<span class="chip-row"><span class="chip ink">' + ATTR()[ev.key || 'yong'] + h.attrs[ev.key || 'yong'] + '</span>' +
+        (isLead ? '<span class="chip gold">领队</span>' : '') + '</span>' +
+        '</button>';
+    }).join('') + '</div>';
+    const laborN = laborPoolUI();
+    const laborRow = (sp.data.labor || 0) > 0 && laborN > 0 ?
+      '<div class="labor-row"><span class="labor-label">庄客</span>' +
+      E.laborIds(g).map(id => {
+        const on = sel.includes(id);
+        const elsewhere = busy.has(id) && !sp.assigned.includes(id);
+        const isSoldier = E.unitName(g, id) === '兵';
+        return '<button class="labor-chip' + (on ? ' on' : '') + (elsewhere ? ' dim' : '') + (isSoldier ? ' soldier' : '') + '" data-hero="' + id + '"' + (elsewhere ? ' disabled' : '') + '>' +
+          (isSoldier ? '兵' : '客') + '</button>';
+      }).join('') + '<small>不占威望 · 助手+1/张</small></div>' : '';
     $('ov-body').innerHTML =
       '<p class="story">' + (sp.data.text || '') + (ev.note ? '<br><small>' + ev.note + '</small>' : '') + '</p>' +
       needRow +
       '<div class="rate">' + (prof
-        ? '成功率 <b>' + prof.total + '%</b> <small>d20+' + prof.bonus + ' ≥ ' + prof.dc + (prof.reroll ? ' · 福佑' : '') + '</small> <span class="link" id="rate-detail">骰账 ›</span>'
+        ? '成功率 <b>' + prof.total + '%</b> <small>d' + prof.sides + '+' + prof.bonus + ' ≥ ' + prof.dc + (prof.reroll ? ' · 福佑' : '') + '</small> <span class="link" id="rate-detail">骰账 ›</span>'
         : '<span class="muted">点选好汉（最多' + (sp.data.max || 3) + '人）· 关键：' + ATTR()[ev.key || 'yong'] + '</span>') + '</div>' +
-      '<div class="hero-row">' + g.roster.map(id => {
-        const h = g.heroes[id], c = E.effectiveCost(g, id);
-        const on = sel.includes(id);
-        const elsewhere = busy.has(id) && !sp.assigned.includes(id);
-        const isLead = prof && prof.leader === id;
-        return '<button class="hero-chip' + (on ? ' on' : '') + (elsewhere ? ' dim' : '') + '" data-hero="' + id + '"' + (elsewhere ? ' disabled' : '') + '>' +
-          (elsewhere ? '<span class="out-badge">在外</span>' : '<span class="cost-badge">耗' + c + '</span>') +
-          (h.attrs.yun >= 7 ? '<span class="fu-badge">福</span>' : '') +
-          seal(h) + '<b>' + h.name + (on ? ' ✓' : '') + '</b>' +
-          '<span class="chip-row"><span class="chip ink">' + ATTR()[ev.key || 'yong'] + h.attrs[ev.key || 'yong'] + '</span>' +
-          (isLead ? '<span class="chip gold">领队</span>' : '') + '</span>' +
-          '</button>';
-      }).join('') + '</div>' +
-      (sel.length ? '<div class="sum">本单：威望占用 ' + cost + ' · 钱粮 ' + newGrain +
+      heroRow + laborRow +
+      (sel.length ? '<div class="sum">本单：威望占用 ' + sel.filter(id => !E.isLabor(id)).reduce((s, id) => s + E.effectiveCost(g, id), 0) +
+        (sp.data.cost ? ' · 点位开销银' + sp.data.cost : ' · 免银') +
         ' · <span class="link" id="favor-detail">好感账 ›</span></div>' : '') +
       (err ? '<div class="err">' + err + '</div>' : '') +
       '<div class="err" id="pick-full" style="display:none">此点位最多' + (sp.data.max || 3) + '人，先撤一位再换</div>' +
       '<button class="opt primary" id="btn-assign"' + (!sel.length || err ? ' disabled' : '') + '>派驻' + (sel.length ? '（' + sel.length + '人）' : '') + '</button>' +
-      (sp.assigned.length ? '<button class="opt ghost" id="btn-unassign">撤回人马（退钱粮）</button>' : '') +
+      (sp.assigned.length ? '<button class="opt ghost" id="btn-unassign">撤回人马（退开销）</button>' : '') +
       '<button class="opt ghost" id="btn-back">返回舆图</button>';
     panel.scrollTop = keepScroll;
     $('ov-body').querySelectorAll('[data-hero]').forEach(b => b.onclick = () => {
@@ -239,28 +250,30 @@
       const max = sp.data.max || 3;
       if (sel.includes(id)) sel = sel.filter(x => x !== id);
       else if (sel.length < max) sel = [...sel, id];
-      else { // 选满再点：抖动+震动+明示，不再静默（评审v3 P1-6）
+      else {
         b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge');
         buzz(10);
-        const pf = $('pick-full'); pf.style.display = 'block';
+        $('pick-full').style.display = 'block';
         return;
       }
       renderAssign();
     });
     const rd = $('rate-detail'); if (rd) rd.onclick = () => {
       const prof2 = E.diceProfile(g, ev, sel), p = prof2.parts;
+      const leadName = E.unitName(g, prof2.leader);
       openSub('骰账 · 成功率构成',
         '<div class="sum">门槛 DC ' + p.dc0 + (p.dcCut ? ' − 词条减免 ' + p.dcCut + ' = <b>' + prof2.dc + '</b>' : '') +
-        '<br>领队：' + g.heroes[prof2.leader].name + ' · ' + ATTR()[prof2.key] + ' +' + p.leadVal +
-        (p.assist ? '<br>助手加成 +' + p.assist : '') +
-        '<br>d20 + ' + prof2.bonus + ' ≥ ' + prof2.dc + '（掷出' + p.need + '以上即成）' +
+        '<br>领队：' + leadName + ' · 骰面 d' + prof2.sides + '（1~' + prof2.sides + '，均值' + ((prof2.sides + 1) / 2).toFixed(1) + '）' +
+        (p.assist ? '<br>好汉助手 +' + p.assist : '') +
+        (p.laborAssist ? '<br>庄客 +' + p.laborAssist : '') +
+        '<br>掷出区间 ' + p.lo + '~' + p.hi + '，≥' + prof2.dc + ' 即成（掷出' + Math.max(2, p.need) + '以上）' +
         '<br>单次 ' + p.p1 + '%' + (prof2.reroll ? '<br>福佑：' + g.heroes[prof2.yunHero].name + ' 运势' + g.heroes[prof2.yunHero].attrs.yun + '，失败重骰 → <b>' + prof2.total + '%</b>' : '') +
-        '<br><small>天骰：1必败，20必成。</small></div>');
+        '<br><small>天骰：1必败，满值必成。</small></div>');
     };
     const fd = $('favor-detail'); if (fd) fd.onclick = () => {
       const acc = E.favorAccount(g, ev, sel);
       openSub('好感账（派出×2）',
-        '<div class="sum">' + acc.map(a => a.name + ' ' + (a.delta >= 0 ? '+' : '') + a.delta).join('<br>') + '</div>' +
+        '<div class="sum">' + (acc.length ? acc.map(a => a.name + ' ' + (a.delta >= 0 ? '+' : '') + a.delta).join('<br>') : '庄客无喜恶，不计好感') + '</div>' +
         '<p class="story"><small>顺其性格加倍开心，逆其性格加倍恼火。</small></p>');
     };
     $('btn-assign').onclick = () => {
@@ -272,6 +285,7 @@
     const ub = $('btn-unassign'); if (ub) ub.onclick = () => { E.unassign(g, sp.uid); sel = []; renderAssign(); };
     $('btn-back').onclick = () => { closeOv(); render(); };
   }
+  function laborPoolUI() { return E.laborPool(g); }
 
   /* —— 旬末统一结算：逐点位骰子演出 —— */
   function doSettle() {
@@ -312,10 +326,10 @@
       '<span class="dice-plus" id="dice-eq1">掷骰中……</span></div>' +
       '<div id="dice-extra"></div></div>' +
       '<div id="dice-after"></div>';
-    const spin = (el, final, cls, cb) => {
+    const spin = (el, final, sides, cls, cb) => {
       let n = 0;
       const iv = setInterval(() => {
-        el.textContent = 1 + Math.floor(Math.random() * 20);
+        el.textContent = 1 + Math.floor(Math.random() * sides);
         if (++n >= 10) {
           clearInterval(iv);
           el.textContent = final;
@@ -327,22 +341,22 @@
     };
     const finish = () => {
       let note = '';
-      if (roll.d1 === 20 || roll.d2 === 20) note = '<div class="dice-reroll">天骰二十，必成！</div>';
+      if (roll.d1 === p.sides || roll.d2 === p.sides) note = '<div class="dice-reroll">天骰满值，必成！</div>';
       else if ((roll.d1 === 1 && !roll.rerolled) || (roll.rerolled && roll.d2 === 1)) note = '<div class="dice-reroll">天骰一点，天不遂人愿。</div>';
       buzz(roll.win ? 20 : [40, 60, 40]);
       $('dice-after').innerHTML = note + afterHtml + '<button class="opt primary" id="btn-next">' + (nextLabel || '返回庄上') + '</button>';
       $('btn-next').onclick = onDone;
     };
-    spin($('die1'), roll.d1, roll.d1 === 20 ? 'hit' : '', () => {
-      $('dice-eq1').textContent = '+ ' + p.bonus + ' = ' + roll.t1 + '　vs　门槛 ' + p.dc;
+    spin($('die1'), roll.d1, p.sides, roll.d1 === p.sides ? 'hit' : '', () => {
+      $('dice-eq1').textContent = 'd' + p.sides + ' + ' + p.bonus + ' = ' + roll.t1 + '　vs　门槛 ' + p.dc;
       if (!roll.rerolled) { finish(); return; }
       $('dice-extra').innerHTML =
         '<div class="dice-reroll">首骰不成 · ' + g.heroes[p.yunHero].name + '福佑（运势' + g.heroes[p.yunHero].attrs.yun + '），重骰！</div>' +
         '<div class="dice-row"><span class="die rolling" id="die2">?</span>' +
         '<span class="dice-plus" id="dice-eq2">掷骰中……</span></div>';
       setTimeout(() => {
-        spin($('die2'), roll.d2, roll.win ? 'hit' : '', () => {
-          $('dice-eq2').textContent = '+ ' + p.bonus + ' = ' + roll.t2 + '　vs　门槛 ' + p.dc;
+        spin($('die2'), roll.d2, p.sides, roll.win ? 'hit' : '', () => {
+          $('dice-eq2').textContent = 'd' + p.sides + ' + ' + p.bonus + ' = ' + roll.t2 + '　vs　门槛 ' + p.dc;
           finish();
         });
       }, 400);
@@ -367,9 +381,9 @@
   function showSettleSummary(r) {
     lastResults = r.results;
     let html = recapRow(r.results) +
-      '<div class="sum">钱粮 ' + g.grain + ' · 威望 ' + g.prestige + ' · 态度 ' + axisLabel(g.axis) + ' · ' + axisRead(g.axis) +
-      (r.report.upkeep ? '<br>月度供养 −' + r.report.upkeep + '（' + g.roster.length + '人×15）' : '') + '</div>';
-    if (r.report.hungry) html += '<p class="story chain">⚠ 断粮！' + r.report.hungry + '位好汉饿着肚子，全员好感−8。</p>';
+      '<div class="sum">银两 ' + g.grain + ' · 威望 ' + g.prestige + ' · 态度 ' + axisLabel(g.axis) + ' · ' + axisRead(g.axis) +
+      (r.report.upkeep ? '<br>月度供养 −' + r.report.upkeep + '（月薪+庄客吃饭）' : '') + '</div>';
+    if (r.report.hungry) html += '<p class="story chain">⚠ 断粮！好汉们饿着肚子，全员好感−8。</p>';
     const fc = r.report.favChanges.filter(c => c.delta !== 0);
     if (fc.length) html += '<div class="sum">人心变动：<br>' + fc.map(c => c.name + (c.delta > 0 ? ' +' : ' ') + c.delta).join('<br>') + '</div>';
     if (r.ending) { setOvLock(false); showEnding(r.ending); return; }
@@ -392,7 +406,7 @@
       '<div class="recruit"><p class="story">' + w.text + '</p>' +
       '<div class="chips"><span class="chip tag">' + w.hint + '</span>' +
       (w.referrer ? '<span class="chip tag">需引荐</span>' : '') + '</div>' +
-      '<button class="opt" data-rec="' + w.i + '"><b>结交</b><span class="chips"><span class="chip gold">粮−' + w.cost + '</span></span></button>' +
+      '<button class="opt" data-rec="' + w.i + '"><b>结交</b><span class="chips"><span class="chip gold">银−' + w.cost + '</span></span></button>' +
       '<div class="pass-row"><span class="link pass-link" data-pass="' + w.i + '">不见，由他去 ›</span></div></div>'
     ).join(''));
     $('ov-body').querySelectorAll('[data-rec]').forEach(b => b.onclick = () => {
@@ -425,15 +439,17 @@
     if (!h.seat) return '<small class="hc-sub star zhu">寨主</small>';
     return '<small class="hc-sub star ' + (h.star[0] === '天' ? 'tian' : 'di') + '">' + h.star + '</small>';
   }
-  /* 体力/驱使：图形化大数字块 */
+  /* 体力/驱使：图形化大数字块（v0.7：粮改月薪） */
   function statBlocks(h) {
     const c = E.effectiveCost(g, h.id);
+    let upkeep = D.CFG.upkeepTiers[h.tier] || 12;
+    if (h.id === 'likui') upkeep = Math.round(upkeep * D.CFG.likuiUpkeepMult);
     const pips = Array.from({length: h.maxStamina}, (_, i) =>
       '<i class="pip' + (i < h.stamina ? ' on' : '') + '"></i>').join('');
     return '<div class="stat-blocks">' +
       '<div class="sb"><small>体力</small><span class="pips">' + pips + '</span></div>' +
       '<div class="sb"><small>驱使</small><b>' + c + '</b>' + (c < h.cost ? '<s>' + h.cost + '</s>' : '') + '</div>' +
-      '<div class="sb"><small>粮</small><b>' + h.grain + '</b></div>' +
+      '<div class="sb"><small>月薪</small><b>' + upkeep + '</b></div>' +
       '</div>';
   }
   function moodOf(h) {
@@ -457,9 +473,9 @@
       statBlocks(h) +
       '<div class="chips">' +
       '<span class="chip ' + (h.anchor < 0 ? 'red' : h.anchor > 0 ? 'green' : 'tag') + '">' + axisLabel(h.anchor) + ' ' + Math.abs(h.anchor) + '</span>' +
-      (h.attrs.yun >= 7 ? '<span class="chip green">福佑·重骰</span>' : '') +
+      (h.attrs.yun >= D.CFG.rerollYun ? '<span class="chip green">福佑·重骰</span>' : '') +
       (h.flaw ? '<span class="chip red">缺陷·' + h.flaw + '</span>' : '') +
-      (o.reveal ? '<span class="chip gold">粮−' + o.cost + '</span><span class="chip ink">望+2</span>' : '') +
+      (o.reveal ? '<span class="chip gold">银−' + o.cost + '</span><span class="chip ink">望+2</span>' : '') +
       '</div>' +
       miniAxis(h.anchor, g.axis) +
       '</div>';
@@ -486,11 +502,32 @@
     });
   }
 
+  /* —— 人力面板（v0.7） —— */
+  function showLabor() {
+    const pool = E.laborPool(g);
+    const busy = E.busyHeroes(g);
+    const outN = E.laborIds(g).filter(id => busy.has(id)).length;
+    openOv('庄客与兵 · ' + pool + '人',
+      '<p class="story">庄客是全维度1的帮手：不占威望，派去任务助手+1/张（至多3张），也可独自打理杂务（掷d6）。操练有成，庄客便能成兵（全维度3）。</p>' +
+      '<div class="sum">庄客 ' + g.labor.men + ' · 兵 ' + g.labor.soldiers + ' · 在外 ' + outN + ' · 月供每人银' + D.CFG.laborUpkeep + '</div>' +
+      (pool ? '<div class="labor-row">' + E.laborIds(g).map(id =>
+        '<span class="labor-chip static' + (E.unitName(g, id) === '兵' ? ' soldier' : '') + (busy.has(id) ? ' dim' : '') + '">' +
+        (E.unitName(g, id) === '兵' ? '兵' : '客') + '</span>').join('') + '</div>' : '<p class="story muted">庄上还没有庄客。流民来投时收编他们，或花银招募。</p>') +
+      '<button class="opt primary" id="btn-hire"' + (pool >= D.CFG.laborCap || g.grain < D.CFG.laborRecruitCost ? ' disabled' : '') + '>招募庄客（银−' + D.CFG.laborRecruitCost + '）</button>' +
+      '<button class="opt ghost" id="btn-back">返回舆图</button>');
+    $('btn-hire').onclick = () => {
+      const r = E.recruitLabor(g);
+      if (r.error) { openSub('招募不成', '<p class="story">' + r.error + '</p>'); return; }
+      buzz(15); showLabor(); render();
+    };
+    $('btn-back').onclick = () => { closeOv(); render(); };
+  }
+
   function showEnding(e) {
     openOv('石碣背面 · 第109位',
       '<div class="ending"><div class="star-name">' + e.name + '</div>' +
       '<p class="story">' + e.text + '</p>' +
-      '<div class="sum">终局态度 ' + axisLabel(g.axis) + ' · ' + axisRead(g.axis) + ' · 在寨' + g.roster.length + '人 · 钱粮' + g.grain + '</div>' +
+      '<div class="sum">终局态度 ' + axisLabel(g.axis) + ' · ' + axisRead(g.axis) + ' · 在寨' + g.roster.length + '人 · 银两' + g.grain + '</div>' +
       '<button class="opt primary" id="btn-restart">再入江湖</button></div>');
     g.phase = 'ending'; render();
     $('btn-restart').onclick = () => { closeOv(); sel = []; curSpot = null; lastResults = []; start(); }; // 不reload，M1存档安全
@@ -514,6 +551,7 @@
     doSettle();
   };
   $('btn-roster').onclick = () => showRoster();
+  $('btn-labor').onclick = () => showLabor();
   $('btn-axis-strip').onclick = () => {
     openOv('态度 · 绿林与官府',
       '<div class="sum">你的位置：' + axisLabel(g.axis) + ' · ' + axisRead(g.axis) + '<br>红侧绿林，绿侧官府，中点为界。好汉各有定见（○），你（●）靠近谁，谁便归心。</div>' +

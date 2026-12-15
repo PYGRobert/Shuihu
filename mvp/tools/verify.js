@@ -17,22 +17,31 @@ console.log('—— 布防边界用例 ——');
   const farm = g.spots.find(s => s.data.id === 'farm');
   const drill = g.spots.find(s => s.data.id === 'drill');
   const ev = g.spots.find(s => s.kind === 'event');
-  assert(g.spots.filter(s => s.kind === 'station').length === 3, '常驻点位×3每旬都在');
+  assert(g.spots.filter(s => s.kind === 'station').length === 5, '常驻点位×5每旬都在（含杂务×2）');
+  assert(g.spots.filter(s => s.data.manpowerOnly).length === 2, '杂务点位×2（人力吞吐刹车）');
   assert(g.spots.filter(s => s.kind === 'event').length === 2, '随机点位×2');
   assert(g.spots.some(s => s.kind === 'main'), '章回点位在图上');
   assert(E.assign(g, farm.uid, []).error, '空派拒绝');
   assert(E.assign(g, farm.uid, ['wuyong']).error, '未入伙者不可派');
   const r1 = E.assign(g, farm.uid, ['liutang']);
-  assert(r1.ok, '刘唐派驻庄务（粮即扣）');
+  assert(r1.ok, '刘唐派驻庄务（v0.7派人免扣银）');
+  assert(r1.grain === 0, '好汉派驻不扣银（farm开销0）');
   const dup = E.assign(g, drill.uid, ['liutang']);
   assert(dup.error && dup.error.includes('兼差'), '一旬不可兼差：刘唐已被占用');
-  const r2 = E.assign(g, drill.uid, ['chaogai']);
-  assert(r2.ok, '晁盖派驻操练（并行第二点位）');
-  // 威望容量：晁盖折后约9+刘唐3=12，白胜再派应超
-  const over = E.assign(g, ev.uid, ['baisheng']);
+  const r2 = E.assign(g, drill.uid, ['baisheng']);
+  assert(r2.ok, '白胜派驻操练（并行第二点位）');
+  // 威望容量：刘唐farm3+白胜drill4=7，晁盖折后9再派需16>12应超
+  const over = E.assign(g, ev.uid, ['chaogai']);
   assert(over.error && over.error.includes('威望'), '威望=同时在外容量：第三人超限拒派（' + over.error + '）');
   const un = E.unassign(g, farm.uid);
-  assert(un.ok && un.refund > 0, '撤回退钱粮（退' + un.refund + '）');
+  assert(un.ok && un.refund === 0, '撤回无开销可退（farm免银）');
+  // 打点官府有25银开销：扣与退
+  const gf = g.spots.find(s => s.data.id === 'guanfu');
+  const gBefore = g.grain;
+  const rg = E.assign(g, gf.uid, ['chaogai']);
+  assert(rg.ok && g.grain === gBefore - 25, '点位开销即扣（打点官府−25）');
+  const ung = E.unassign(g, gf.uid);
+  assert(ung.ok && ung.refund === 25 && g.grain === gBefore, '撤回退点位开销（+25）');
   E.unassign(g, drill.uid); // 晁盖也撤回，腾出容量
   const r3 = E.assign(g, ev.uid, ['liutang', 'baisheng']);
   assert(r3.ok, '撤回后刘唐可改派他处');

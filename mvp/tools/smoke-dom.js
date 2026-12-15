@@ -143,8 +143,8 @@ try {
   click($('btn-start'));
   ok($('main').style.display !== 'none', '开始游戏，主界面显示');
   const spots = $('map-nodes').querySelectorAll('[data-spot]');
-  ok(spots.length === 6, '伪地图光点×6（章回1+常驻3+随机2），实际' + spots.length);
-  ok($('map-nodes').querySelectorAll('.node.station').length === 3, '常驻光点×3');
+  ok(spots.length === 8, '伪地图光点×8（章回1+常驻5+随机2），实际' + spots.length);
+  ok($('map-nodes').querySelectorAll('.node.station').length === 5, '常驻光点×5（含杂务×2）');
   ok($('map-nodes').querySelectorAll('.node.event').length === 2, '随机光点×2');
   ok($('map-nodes').querySelectorAll('.node.main').length === 1, '章回光点×1');
   // R5 伪地图结构断言
@@ -219,7 +219,7 @@ try {
   click($('ov-close'));
   // 再入江湖：不reload，状态重开（评审v3 玩法侧4）
   click($('btn-restart'));
-  ok($('main').style.display !== 'none' && $('map-nodes').querySelectorAll('[data-spot]').length === 6, '再入江湖重开首旬（不reload）');
+  ok($('main').style.display !== 'none' && $('map-nodes').querySelectorAll('[data-spot]').length === 8, '再入江湖重开首旬（不reload）');
   click($('btn-roster'));
   ok($('ov-title').textContent.includes('忠义堂石碣'), '忠义堂石碣可打开');
   const heroBtn = body().querySelector('[data-roster]');
@@ -239,6 +239,15 @@ try {
   click($('btn-axis-strip'));
   ok($('ov-title').textContent.includes('态度') && body().querySelectorAll('.mini-axis').length > 0, '人心总览可点开');
   click($('ov-close'));
+  // v0.7 人力面板与招募
+  click($('btn-labor'));
+  ok($('ov-title').textContent.includes('庄客与兵'), '人力面板可打开');
+  const hire = body().querySelector('#btn-hire');
+  ok(!!hire && !hire.disabled, '招募庄客按钮可点（初始银两够）');
+  click(hire);
+  ok(body().textContent.includes('庄客 1'), '招募后庄客+1');
+  click(body().querySelector('#btn-back'));
+  ok($('v-labor').textContent.includes('1'), '状态栏人力计数更新');
 } catch (e) { errors.push('流程异常: ' + e.message + '\n' + e.stack); }
 
 if (errors.length) { console.error('\n✘ 错误：\n' + errors.join('\n')); process.exit(1); }
