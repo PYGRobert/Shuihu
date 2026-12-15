@@ -356,10 +356,10 @@ body {
   font-size: 22px; font-weight: 700;
 }
 /* 印章特征色：全金 勇红 智蓝 特绿 */
-.seal.gold { background: #8a6d1f; }
-.seal.red { background: var(--seal); }
-.seal.blue { background: #2f5d7c; }
-.seal.green { background: var(--jade); }
+.hero-chip .seal.gold, .hc-head .seal.gold { background: #8a6d1f; }
+.hero-chip .seal.red, .hc-head .seal.red { background: var(--seal); }
+.hero-chip .seal.blue, .hc-head .seal.blue { background: #2f5d7c; }
+.hero-chip .seal.green, .hc-head .seal.green { background: var(--jade); }
 .seal.big { width: 64px; height: 64px; font-size: 34px; border-radius: 7px; }
 .hc-sub { color: var(--ink-soft); }
 /* 座次序号：右上角小方签 */
