@@ -194,17 +194,18 @@
     const needRow = (!isRumor && ev.tags.length) ? '<div class="need-row">' + ev.tags.map(t =>
       '<span class="need-tag ' + (TAG_CLS[t] || 'red') + (covered.has(t) ? ' ok' : '') + '">' + t + (covered.has(t) ? ' ✓' : ' ✗') + '</span>'
     ).join('') + '<small>' + (covered.size === ev.tags.length ? '门槛尽减' : '每路−4') + '</small></div>' : '';
-    // 传闻一站式：探→请两道检定预览
+    // 传闻一站式（v0.8.2）：每人独立探→请，列出各自成功率
     let rumorRow = '';
     if (isRumor && rp) {
-      const sp2 = rp.scoutProf, ip = rp.inviteProf;
-      const scoutLine = rp.needScout
-        ? '① 探 · ' + E.unitName(g, sp2.leader) + ' 身手 d' + sp2.sides + '+' + sp2.bonus + ' ≥ ' + sp2.dc + ' → <b>' + sp2.total + '%</b>'
-        : '① 探 · 已探明（免）';
-      const inviteLine = '② 请 · ' + E.unitName(g, ip.leader) + ' 运势 d' + ip.sides + '+' + ip.bonus + ' ≥ ' + ip.dc + ' → <b>' + ip.total + '%</b>' +
-        (rp.mismatch ? ' <span class="chip red">脾气不合+' + D.CFG.inviteMismatchPenalty + '</span>' : '');
-      rumorRow = '<div class="rumor-steps">' + scoutLine + '<br>' + inviteLine +
-        '<br><small>探成才请；探成请败身份已揭，下旬可再派。过月才散。</small></div>';
+      const lines = rp.perHero.map(h => {
+        const s = h.scoutProf, iv = h.inviteProf;
+        const scoutPart = rp.needScout ? '探d' + s.sides + '→' + s.total + '%' : '探·已明';
+        const invitePart = '请d' + iv.sides + '→' + iv.total + '%' + (h.mismatch ? '<span class="chip red">不合+' + D.CFG.inviteMismatchPenalty + '</span>' : '');
+        return '<b>' + h.name + '</b> ' + scoutPart + ' · ' + invitePart + ' ＝ <b>' + Math.round(h.pSuccess * 100) + '%</b>';
+      });
+      rumorRow = '<div class="rumor-steps">' + lines.join('<br>') +
+        '<br>合计请成 <b>' + rp.total + '%</b>（一人成即成）' +
+        '<br><small>每人独立判定；探成才请，探成请败身份已揭下旬可再派。过月才散。</small></div>';
     }
     $('ov-title').textContent = KIND_LABEL[sp.kind] + ' · ' + sp.data.title;
     const panel = $('ov-main').querySelector('.panel');
@@ -217,7 +218,7 @@
       const attrKey = isRumor ? (rp && rp.needScout ? 'shen' : 'yun') : (ev.key || 'yong');
       return '<button class="hero-chip' + (on ? ' on' : '') + (elsewhere ? ' dim' : '') + '" data-hero="' + id + '"' + (elsewhere ? ' disabled' : '') + '>' +
         (elsewhere ? '<span class="out-badge">在外</span>' : '') +
-        (h.attrs.yun >= D.CFG.rerollYun ? '<span class="fu-badge">福</span>' : '') +
+        (h.attrs.yun >= D.CFG.rerollYun ? '<span class="fu-badge" title="贵人相助">贵</span>' : '') +
         seal(h) + '<b>' + h.name + (on ? ' ✓' : '') + '</b>' +
         '<span class="chip-row"><span class="chip ink">' + ATTR()[attrKey] + h.attrs[attrKey] + '</span>' +
         (isLead && !isRumor ? '<span class="chip gold">领队</span>' : '') + '</span>' +
@@ -245,10 +246,10 @@
       needRow + rumorRow +
       '<div class="rate">' + (isRumor
         ? (sel.length ? '<span class="muted">一次派驻，探请两道骰（见上）</span> <span class="link" id="rate-detail">骰账 ›</span>'
-          : '<span class="muted">点选好汉（最多' + (sp.data.max || 3) + '人）· 探看身手 · 请看运势</span>')
+          : '<span class="muted">点选好汉（最多' + (sp.data.max || 3) + '人）· 探看身手 · 请看人脉</span>')
         : prof
         ? (sp.data.noRoll ? '花银即成 <b>全员好感+' + D.CFG.feastFavor + '</b>'
-          : '成功率 <b>' + prof.total + '%</b> <small>d' + prof.sides + '+' + prof.bonus + ' ≥ ' + prof.dc + (prof.reroll ? ' · 福佑' : '') + '</small> <span class="link" id="rate-detail">骰账 ›</span>')
+          : '成功率 <b>' + prof.total + '%</b> <small>d' + prof.sides + '+' + prof.bonus + ' ≥ ' + prof.dc + (prof.reroll ? ' · 贵人相助' : '') + '</small> <span class="link" id="rate-detail">骰账 ›</span>')
         : '<span class="muted">点选好汉（最多' + (sp.data.max || 3) + '人）· 关键：' + ATTR()[ev.key || 'yong'] + '</span>') + '</div>' +
       heroRow + menRow + braveRow +
       (sel.length ? '<div class="sum">本单：威望占用 ' + sel.filter(id => !E.isLabor(id)).reduce((s, id) => s + E.effectiveCost(g, id), 0) +
@@ -277,14 +278,22 @@
     });
     const rd = $('rate-detail'); if (rd) rd.onclick = () => {
       if (isRumor) {
-        const rp2 = E.rumorProfile(g, w, sel), s = rp2.scoutProf.parts, iv = rp2.inviteProf.parts;
-        const line = (label, p, pr) => label + '：' + E.unitName(g, pr.leader) + ' d' + pr.sides + '+' + pr.bonus + ' ≥ ' + pr.dc +
-          '（词条−' + p.dcCut + '，单次' + p.p1 + '%' + (pr.reroll ? '，福佑重骰→' + pr.total + '%' : '') + '）';
-        openSub('骰账 · 探请两道',
-          '<div class="sum">' + (rp2.needScout ? line('① 探（身手）', s, rp2.scoutProf) : '① 探：已探明，免骰') +
-          '<br>' + line('② 请（运势）', iv, rp2.inviteProf) +
-          (rp2.mismatch ? '<br><span class="chain">脾气不合：请DC+' + D.CFG.inviteMismatchPenalty + '（派与目标同脾气者免）</span>' : '') +
-          '<br><small>探成才请；探成请败身份已揭，下旬只请。天骰1必败满值必成。</small></div>');
+        const rp2 = E.rumorProfile(g, w, sel);
+        const one = (label, pr) => {
+          const p = pr.parts;
+          return label + '：' + E.unitName(g, pr.leader) + ' d' + pr.sides + '+' + pr.bonus + ' ≥ ' + pr.dc +
+            '（词条−' + p.dcCut + '，单次' + p.p1 + '%' + (pr.reroll ? '，贵人相助→' + pr.total + '%' : '') + '）';
+        };
+        const blocks = rp2.perHero.map(h =>
+          '<div class="rumor-steps"><b>' + h.name + '</b>　单人请成 <b>' + Math.round(h.pSuccess * 100) + '%</b>' +
+          '<br>' + (rp2.needScout ? one('① 探（身手）', h.scoutProf) : '① 探：已探明，免骰') +
+          '<br>' + one('② 请（人脉）', h.inviteProf) +
+          (h.mismatch ? '<br><span class="chain">脾气不合：请DC+' + D.CFG.inviteMismatchPenalty + '</span>' : '') +
+          '</div>').join('');
+        openSub('骰账 · 每人独立两道骰',
+          blocks +
+          '<div class="sum">合计请成 <b>' + rp2.total + '%</b>　<small>＝ 1 − ∏(1 − 各人探成×请成)，一人成即成</small>' +
+          '<br><small>各自掷骰、互不加成；探成才请，探成请败身份已揭，下旬只请。天骰1必败、满值必成。</small></div>');
         return;
       }
       const prof2 = E.diceProfile(g, ev, sel), p = prof2.parts;
@@ -296,7 +305,7 @@
         (p.menAssist ? '<br>庄客 +' + p.menAssist : '') +
         (p.braveAssist ? '<br>乡勇 +' + p.braveAssist : '') +
         '<br>掷出区间 ' + p.lo + '~' + p.hi + '，≥' + prof2.dc + ' 即成（掷出' + Math.max(2, p.need) + '以上）' +
-        '<br>单次 ' + p.p1 + '%' + (prof2.reroll ? '<br>福佑：' + g.heroes[prof2.yunHero].name + ' 运势' + g.heroes[prof2.yunHero].attrs.yun + '，失败重骰 → <b>' + prof2.total + '%</b>' : '') +
+        '<br>单次 ' + p.p1 + '%' + (prof2.reroll ? '<br>贵人相助：' + g.heroes[prof2.yunHero].name + ' 人脉' + g.heroes[prof2.yunHero].attrs.yun + '，失败重骰 → <b>' + prof2.total + '%</b>' : '') +
         '<br><small>天骰：1必败，满值必成。</small></div>');
     };
     const fd = $('favor-detail'); if (fd) fd.onclick = () => {
@@ -358,29 +367,35 @@
     }
   }
 
-  /* 传闻一站式演出：探骰→（探成）请骰→判词；探成请败揭示身份卡 */
+  /* 传闻演出（v0.8.2 三国志式）：逐人独立掷探骰→（探成）请骰，末位给总判词 */
   function playRumor(res, next) {
     const rr = res.rumor;
     const accSum = res.acc.length ? '<div class="sum">' + res.acc.map(a => a.name + ' 好感' + (a.delta >= 0 ? '+' : '') + a.delta).join(' · ') + '</div>' : '';
     const verdict = '<div class="verdict ' + (res.win ? 'win' : 'lose') + '">' + (res.win ? '请到了' : '未成') + '</div>';
-    const reveal = (res.scoutedNow || rr.needScout === false) && res.hero
-      ? heroCard(res.hero, { bio: true }) : '';
-    const after = verdict + accSum + '<p class="story">' + res.text + '</p>' + (res.win ? reveal : (res.scoutedNow ? reveal : ''));
-    if (rr.needScout && rr.scout) {
-      diceSequence(rr.scout, '<div class="verdict ' + (rr.scout.win ? 'win' : 'lose') + '">' + (rr.scout.win ? '探明了' : '没探出') + '</div>', () => {
-        if (rr.scout.win && rr.invite) {
-          diceSequence(rr.invite, after, next, '下一处 ›');
-        } else {
-          $('ov-body').innerHTML = after + '<button class="opt primary" id="btn-next">下一处 ›</button>';
-          $('btn-next').onclick = next;
-        }
-      }, rr.scout.win && rr.invite ? '接着请 ›' : '下一处 ›');
-    } else if (rr.invite) {
-      diceSequence(rr.invite, after, next, '下一处 ›');
-    } else {
-      $('ov-body').innerHTML = after + '<button class="opt primary" id="btn-next">下一处 ›</button>';
-      $('btn-next').onclick = next;
-    }
+    const reveal = (res.scoutedNow || rr.needScout === false) && res.hero ? heroCard(res.hero, { bio: true }) : '';
+    const after = verdict + accSum + '<p class="story">' + res.text + '</p>' + ((res.win || res.scoutedNow) ? reveal : '');
+    // 逐人骰列：每人先探（未探明时），探成才有请
+    const queue = [];
+    rr.perHero.forEach(h => {
+      if (h.scout) queue.push({ who: h.name, roll: h.scout, step: '探', ok: '探明了', no: '没探出', inviteNext: !!h.invite });
+      if (h.invite) queue.push({ who: h.name, roll: h.invite, step: '请', ok: '说动了', no: '话不投机', inviteNext: false });
+    });
+    const playStep = (i) => {
+      if (i >= queue.length) {
+        $('ov-title').textContent = '传闻 · ' + res.spot.data.title;
+        $('ov-body').innerHTML = after + '<button class="opt primary" id="btn-next">下一处 ›</button>';
+        $('btn-next').onclick = next;
+        return;
+      }
+      const st = queue[i], last = i === queue.length - 1;
+      $('ov-title').textContent = '传闻 · ' + st.who + '（' + (i + 1) + '/' + queue.length + '）';
+      const mini = '<div class="rumor-who">' + st.who + ' · ' + st.step + '</div>' +
+        '<div class="verdict ' + (st.roll.win ? 'win' : 'lose') + '">' + (st.roll.win ? st.ok : st.no) + '</div>' +
+        (st.step === '探' && !st.roll.win ? '<p class="story"><small>没探出虚实，这一趟请不动人。</small></p>' : '');
+      const label = last ? '下一处 ›' : (st.inviteNext ? '接着请 ›' : '下一位 ›');
+      diceSequence(st.roll, mini + (last ? after : ''), () => playStep(i + 1), label);
+    };
+    playStep(0);
   }
 
   function diceSequence(roll, afterHtml, onDone, nextLabel) {
@@ -417,7 +432,7 @@
       $('dice-eq1').textContent = 'd' + p.sides + ' + ' + p.bonus + ' = ' + roll.t1 + ' vs 门槛 ' + p.dc;
       if (!roll.rerolled) { finish(); return; }
       $('dice-extra').innerHTML =
-        '<div class="dice-reroll">首骰不成 · ' + g.heroes[p.yunHero].name + '福佑（运势' + g.heroes[p.yunHero].attrs.yun + '），重骰！</div>' +
+        '<div class="dice-reroll">首骰不成 · ' + g.heroes[p.yunHero].name + '贵人相助（人脉' + g.heroes[p.yunHero].attrs.yun + '），重骰！</div>' +
         '<div class="dice-row"><span class="die rolling" id="die2">?</span>' +
         '<span class="dice-plus" id="dice-eq2">掷骰中……</span></div>';
       setTimeout(() => {
@@ -507,7 +522,7 @@
       (g.heroes[id] ? statBlocks(h) : '') +
       '<div class="chips">' +
       '<span class="chip ' + (h.anchor < 0 ? 'red' : h.anchor > 0 ? 'green' : 'tag') + '">' + axisLabel(h.anchor) + ' ' + Math.abs(h.anchor) + '</span>' +
-      (h.attrs.yun >= D.CFG.rerollYun ? '<span class="chip green">福佑·重骰</span>' : '') +
+      (h.attrs.yun >= D.CFG.rerollYun ? '<span class="chip green">贵人相助·重骰</span>' : '') +
       (h.flaw ? '<span class="chip red">缺陷·' + h.flaw + '</span>' : '') +
       (o.reveal ? '<span class="chip ink">望+2</span>' : '') +
       '</div>' +

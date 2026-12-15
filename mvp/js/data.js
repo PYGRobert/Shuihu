@@ -1,5 +1,6 @@
 /* 梁山客星 MVP · 数据层
- * v0.8.1：传闻改一站式常驻（一次派驻探+请两道检定，探成请败可再派，过月才散）；
+ * v0.8.2：传闻每人独立判定（三国志式，各掷各的探/请骰，一人请成即成）；运势→人脉（贵人相助重骰）；
+ * 多传闻光点错位（修同坐标覆盖bug）。v0.8.1：传闻一站式常驻（探+请一次执行，过月才散）；
  * 人力/乡勇分离（庄客干杂务，乡勇跟打斗+2助手，10庄客训1乡勇）；
  * 好感月度漂移+离心提示+≤0出走；常驻共赏酒宴（花银全员+6）；日常用度。属性骰化/银两口径承 v0.7。
  * 数值除注明外均 [PLACEHOLDER · 验证路径见 docs/核心设计v0.8]。
@@ -159,7 +160,7 @@ const CFG = {
   songjiangUpkeepCut:0.15, likuiUpkeepMult:1.5, wuyongFarmBonus:0.2, // 银两钩子
   eventsPerXun:2,
   assistDiv:4, // 好汉助手加值=floor(关键属性/4)
-  dcTagCut:4, rerollYun:14,
+  dcTagCut:4, rerollYun:14, // 贵人相助门槛：人脉≥14失败重骰一次（原福佑，机制不变）
   pClamp:[0.05,0.95],
   windowCooldown:1,
   climaxMissAxis:-4,
@@ -171,7 +172,7 @@ const CFG = {
   feastCostPer:8, feastFavor:6
 };
 
-const ATTR_CN = { yong:'勇武', zhi:'智谋', yun:'运势', shen:'身手' };
+const ATTR_CN = { yong:'勇武', zhi:'智谋', yun:'人脉', shen:'身手' }; // v0.8.2：运势→人脉（请检定骰面+贵人相助重骰）
 
 if (typeof module!=='undefined') module.exports={HEROES,WINDOWS,EVENTS,STATIONS,MAINLINE,ENDINGS,CFG,ATTR_CN,ALIEN_EVENT};
 if (typeof window!=='undefined') window.DATA={HEROES,WINDOWS,EVENTS,STATIONS,MAINLINE,ENDINGS,CFG,ATTR_CN,ALIEN_EVENT};

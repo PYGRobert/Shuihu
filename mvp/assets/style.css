@@ -42,7 +42,7 @@ body {
 /* 封面镜窗：水寨圆形裁切（评审v3 P1-9，样张已确认） */
 .cover-vignette {
   width: 160px; height: 160px; margin: 0 auto; border-radius: 50%;
-  background: url("cover-vignette.png?v=25") center / cover no-repeat;
+  background: url("cover-vignette.png?v=26") center / cover no-repeat;
   box-shadow: 2px 2px 0 rgba(43,38,32,0.10);
 }
 .cover .opt.big { max-width: 320px; margin: 0 auto; }
@@ -146,7 +146,7 @@ body {
 }
 .map-art {
   position: absolute; inset: 0;
-  background: url("map-v.jpg?v=25") center / cover no-repeat;
+  background: url("map-v.jpg?v=26") center / cover no-repeat;
 }
 /* 纸色统一罩+暗角：让底图与UI纸同温 */
 .pond-map::after {
@@ -326,6 +326,12 @@ body {
 .rumor-steps { font-size: 13px; line-height: 1.9; background: var(--paper-deep); border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; margin: 8px 0; }
 .rumor-steps b { color: var(--seal); font-size: 15px; }
 .rumor-steps small { color: var(--ink-soft); font-size: 11px; }
+/* v0.8.2 逐人演出：当前掷骰者名签（墨底，与判词分层） */
+.rumor-who {
+  font-size: 13px; font-weight: 700; letter-spacing: 1px; text-align: center;
+  color: var(--paper); background: var(--ink-soft); border-radius: 3px;
+  padding: 3px 10px; margin: 4px auto 8px; display: table;
+}
 /* 骰账演出（R2） */
 .dice-row { display: flex; align-items: center; gap: 10px; justify-content: center; margin: 10px 0; }
 .die {
@@ -417,7 +423,7 @@ body {
 /* 派驻按钮内色块行 */
 .chip-row { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; margin-top: 3px; }
 .chip-row .chip { font-size: 11px; padding: 1px 5px; }
-/* 福佑角标：右上角金方签（福=金，与来投金点同族；形状方签vs圆点区分） */
+/* 贵人相助角标：右上角金方签（贵=金，与传闻金点同族；形状方签vs圆点区分） */
 .fu-badge {
   position: absolute; top: 0; right: 0; z-index: 1;
   min-width: 20px; height: 20px; padding: 0 4px;

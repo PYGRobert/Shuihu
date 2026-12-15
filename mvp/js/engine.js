@@ -1,7 +1,8 @@
 /* 梁山客星 MVP · 引擎层（纯逻辑，无DOM依赖，node可加载）
  * R3：布防制——一旬=一个并行布防阶段。
- * v0.8.1：传闻一站式常驻——一次派驻两道检定（探shen→请yun），探成请败持久可再派，过月才散；
- *   同脾气软门槛（请者脾气不合→请DC+4）。人力/乡勇分离（庄客干杂务+1，乡勇跟打斗+2，10庄客训1乡勇）；
+ * v0.8.2：传闻每人独立判定（三国志式，各掷各的探/请骰，一人请成即成）；运势→人脉（贵人相助重骰）；
+ *   多传闻光点错位（修同坐标覆盖）。v0.8.1：传闻一站式常驻（探+请一次执行，过月才散），同脾气软门槛（请DC+4）。
+ *   人力/乡勇分离（庄客干杂务+1，乡勇跟打斗+2，10庄客训1乡勇）；
  *   好感月度漂移（按态度距离）+离心提示事件+月末≤0出走；共赏酒宴noRoll全员+6。
  *   威望=同时在外容量；银两用于点位开销·日常用度·酒宴（好汉派人免扣）。
  */
@@ -136,28 +137,39 @@
     return { win, prof, d1, t1, d2, t2, rerolled };
   }
 
-  /* —— 传闻一站式检定（v0.8.1）：探（shen领队）→请（yun领队），两道独立骰 —— */
+  /* —— 传闻一站式检定（v0.8.2 三国志式）：每人独立掷自己的探骰+请骰，一人请成即成 —— */
   function rumorProfile(g, w, ids) {
     const h = HEROES[w.hero];
-    const heroIds = ids.filter(id => !isLabor(id));
-    const scoutEv = { key: 'shen', dc: CFG.scoutDc, tags: CFG.scoutTags };
-    const mismatch = heroIds.some(id => Math.abs(g.heroes[id].anchor - h.anchor) > CFG.inviteAxisDist);
-    const inviteEv = { key: 'yun', dc: CFG.inviteDc + (mismatch ? CFG.inviteMismatchPenalty : 0), tags: [h.tag] };
-    const scoutProf = diceProfile(g, scoutEv, ids);
-    const inviteProf = diceProfile(g, inviteEv, ids);
-    return { scoutProf, inviteProf, mismatch, hero: w.hero,
-      needScout: w.state !== 'scouted', inviteDc: inviteEv.dc };
+    const needScout = w.state !== 'scouted';
+    const perHero = ids.filter(id => !isLabor(id)).map(id => {
+      const hero = g.heroes[id];
+      const mismatch = Math.abs(hero.anchor - h.anchor) > CFG.inviteAxisDist;
+      const scoutProf = diceProfile(g, { key: 'shen', dc: CFG.scoutDc, tags: CFG.scoutTags }, [id]);
+      const inviteDc = CFG.inviteDc + (mismatch ? CFG.inviteMismatchPenalty : 0);
+      const inviteProf = diceProfile(g, { key: 'yun', dc: inviteDc, tags: [h.tag] }, [id]);
+      const pScout = needScout ? scoutProf.total / 100 : 1;
+      const pInvite = inviteProf.total / 100;
+      return { id, name: hero.name, mismatch, scoutProf, inviteProf, inviteDc, pSuccess: pScout * pInvite };
+    });
+    const pNone = perHero.reduce((s, x) => s * (1 - x.pSuccess), 1);
+    return { perHero, needScout, hero: w.hero, total: Math.round((1 - pNone) * 100) };
   }
   function rollRumor(g, w, ids) {
-    const rp = rumorProfile(g, w, ids);
-    const heroIds = ids.filter(id => !isLabor(id));
-    const scout = rp.needScout ? rollDice(g, { key: 'shen', dc: CFG.scoutDc, tags: CFG.scoutTags }, ids) : null;
-    let invite = null;
-    if (!rp.needScout || scout.win) {
-      invite = rollDice(g, { key: 'yun', dc: rp.inviteDc, tags: [HEROES[w.hero].tag] }, ids);
-    }
-    const win = !rp.needScout ? (invite && invite.win) : (scout.win && invite && invite.win);
-    return { win, scout, invite, rp, mismatch: rp.mismatch, needScout: rp.needScout };
+    const needScout = w.state !== 'scouted';
+    const h = HEROES[w.hero];
+    const perHero = ids.filter(id => !isLabor(id)).map(id => {
+      const hero = g.heroes[id];
+      const mismatch = Math.abs(hero.anchor - h.anchor) > CFG.inviteAxisDist;
+      const inviteDc = CFG.inviteDc + (mismatch ? CFG.inviteMismatchPenalty : 0);
+      const scout = needScout ? rollDice(g, { key: 'shen', dc: CFG.scoutDc, tags: CFG.scoutTags }, [id]) : null;
+      const canInvite = !needScout || scout.win;
+      const invite = canInvite ? rollDice(g, { key: 'yun', dc: inviteDc, tags: [h.tag] }, [id]) : null;
+      const success = canInvite && invite.win;
+      return { id, name: hero.name, mismatch, scout, invite, canInvite, success };
+    });
+    const anyScout = !needScout || perHero.some(x => x.scout && x.scout.win);
+    const win = perHero.some(x => x.success);
+    return { win, needScout, anyScout, perHero, hero: w.hero };
   }
 
   /* —— 好感 —— */
@@ -231,9 +243,18 @@
       g.spots.push({ uid: uid++, kind: 'event', data, assigned: [], resolved: false, alien: true, costPaid: 0 });
     }
     // 传闻常驻点位（v0.8.1一站式）：open未探明 / scouted已探明只请，金色光点挂庄门
-    g.windows.forEach((w, wi) => {
-      if (w.state !== 'open' && w.state !== 'scouted') return;
-      g.spots.push({ uid: uid++, kind: 'rumor', winIdx: wi, assigned: [], resolved: false, costPaid: 0, data: rumorSpotData(w) });
+    // v0.8.2：多传闻错位排布，避免同坐标覆盖（已探明的"相请"被新传闻盖住的bug）
+    // 槽位6个覆盖首章可能的最大同存数；已探明者优先占前排槽，坐标跨旬稳定不跳动
+    const rumorPos = [
+      { x: 66, y: 49 }, { x: 58, y: 55 }, { x: 72, y: 55 },
+      { x: 62, y: 43 }, { x: 76, y: 47 }, { x: 54, y: 47 },
+    ];
+    const rumorWins = g.windows.map((w, wi) => ({ w, wi }))
+      .filter(x => x.w.state === 'open' || x.w.state === 'scouted')
+      .sort((a, b) => (a.w.state === 'scouted' ? 0 : 1) - (b.w.state === 'scouted' ? 0 : 1) || a.wi - b.wi);
+    rumorWins.forEach((x, i) => {
+      const data = { ...rumorSpotData(x.w), pos: rumorPos[i % rumorPos.length] };
+      g.spots.push({ uid: uid++, kind: 'rumor', winIdx: x.wi, assigned: [], resolved: false, costPaid: 0, data });
     });
     g.phase = 'plan';
     return g.spots;
@@ -257,8 +278,8 @@
         ? '已探明来路：' + h.name + '（' + h.nickname + '）。再派个好汉去相请，话投机才肯上山。'
         : w.text,
       note: scouted
-        ? '只请一道骰（运势DC' + CFG.inviteDc + '）。' + (w.referrer ? '需' + HEROES[w.referrer].name + '引荐。' : '')
-        : '一次派驻，先探（身手）后请（运势）。探明身份后若请不成，下旬可再派。过月才散。' + (w.referrer ? '需' + HEROES[w.referrer].name + '引荐。' : '') };
+        ? '只请一道骰（人脉DC' + CFG.inviteDc + '）。每人独立判定。' + (w.referrer ? '需' + HEROES[w.referrer].name + '引荐。' : '')
+        : '一次派驻，每人独立先探（身手）后请（人脉），一人请成即成。探明后若请不成，下旬可再派。过月才散。' + (w.referrer ? '需' + HEROES[w.referrer].name + '引荐。' : '') };
   }
 
   /* —— 章回抉择（不占派遣） —— */
@@ -395,7 +416,7 @@
         continue;
       }
       const ids = sp.assigned;
-      // 传闻一站式（v0.8.1）：探→请两道检定，探成请败持久可再派
+      // 传闻一站式（v0.8.2）：每人独立探→请，一人请成即成；探成请败持久可再派
       if (sp.kind === 'rumor') {
         const w = g.windows[sp.winIdx];
         const rr = rollRumor(g, w, ids);
@@ -404,11 +425,12 @@
         applyFavor(g, acc);
         ids.forEach(id => { if (!isLabor(id)) g.heroes[id].stamina = Math.max(0, g.heroes[id].stamina - 1); });
         let text, scoutedNow = false;
-        if (rr.needScout && rr.scout && rr.scout.win) { w.state = 'scouted'; scoutedNow = true; }
+        if (rr.needScout && rr.anyScout) { w.state = 'scouted'; scoutedNow = true; }
         if (rr.win) {
           joinHero(g, w.hero); w.state = 'joined';
-          text = h.name + '慨然上山，入伙聚义！';
-        } else if (rr.needScout && (!rr.scout || !rr.scout.win)) {
+          const winner = rr.perHero.find(x => x.success);
+          text = winner.name + '说动了' + h.name + '，慨然上山，入伙聚义！';
+        } else if (rr.needScout && !rr.anyScout) {
           text = '没探出虚实，那传闻仍是个谜。过月才散，下旬可再派人探。';
         } else {
           text = '探明了来路，却话不投机，' + h.name + '婉拒了。身份已揭，下旬可再派同脾气之人去请。';
