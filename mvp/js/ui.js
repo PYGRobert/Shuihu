@@ -389,7 +389,7 @@
     const o = opts || {};
     return '<div class="hero-card">' +
       '<span class="corner">' + h.tag + '</span>' +
-      '<div class="hc-head"><img class="portrait" src="assets/portraits/' + id + '.jpg" alt="' + h.name + '" loading="lazy" onerror="this.outerHTML=\'<span class=seal>' + h.name[0] + '</span>\'">' +
+      '<div class="hc-head"><span class="seal">' + h.name[0] + '</span>' +
       '<div><b class="hc-name">' + h.name + '</b><small class="hc-nick">' + h.nickname + ' · ' + h.tier + '</small></div></div>' +
       attrGrid(h) +
       '<div class="chips">' +
@@ -411,7 +411,7 @@
         const h = g.heroes[id];
         return '<button class="hero-chip" data-roster="' + id + '">' +
           '<span class="corner">' + h.tag + '</span>' +
-          '<img class="chip-portrait" src="assets/portraits/' + id + '.jpg" alt="" loading="lazy" onerror="this.outerHTML=\'<span class=seal>' + h.name[0] + '</span>\'"><b>' + h.name + '</b>' +
+          '<span class="seal">' + h.name[0] + '</span><b>' + h.name + '</b>' +
           '<small>' + axisLabel(h.anchor) + ' · 好感' + h.favor + '</small>' +
           '<small>' + (busy.has(id) ? '在外办差' : moodOf(h)) + ' · 运' + h.attrs.yun + '</small></button>';
       }).join('') + '</div>');
