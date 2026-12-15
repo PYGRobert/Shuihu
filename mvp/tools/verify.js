@@ -90,14 +90,14 @@ console.log('\n—— 人力/乡勇用例（v0.8） ——');
   assert(g3.labor.men >= 3, '慕名而来：威望≥16开旬+3庄客（实际' + g3.labor.men + '）');
 }
 
-console.log('\n—— 传闻一站式用例（v0.8.1） ——');
+console.log('\n—— 传闻一站式·每人独立判定用例（v0.8.2） ——');
 {
   const g = E.newGame(11);
   E.startXun(g);
   const rumor = g.spots.find(s => s.kind === 'rumor');
   assert(!!rumor && rumor.data.hero === 'wuyong' && g.windows[0].state === 'open', '传闻作常驻点位挂图（吴用，open）');
   assert(g.spots.filter(s => s.kind === 'rumor').length === 1, '每旬一个传闻常驻点位');
-  // 一站式：派晁盖（探身12）+白胜（探身14领队），探+请两道；找双成种子
+  // 一站式：派晁盖+白胜，各掷各的探/请；找任一人双成的种子
   let joined = false, joinSeed = 0;
   for (let seed = 1; seed < 120 && !joined; seed++) {
     const gg = E.newGame(seed);
@@ -109,18 +109,38 @@ console.log('\n—— 传闻一站式用例（v0.8.1） ——');
     const rr = r.results.find(x => x.type === 'rumor');
     if (rr && rr.win && gg.roster.includes('wuyong') && gg.windows[0].state === 'joined') { joined = true; joinSeed = seed; }
   }
-  assert(joined, '一站式探请双成→入伙不扣银（种子' + joinSeed + '）');
+  assert(joined, '一人探请双成→入伙不扣银（种子' + joinSeed + '）');
+  // 每人独立：两人都掷了自己的探骰，互不加成；一人成即成
+  {
+    const gg = E.newGame(joinSeed);
+    E.startXun(gg);
+    const ru = gg.spots.find(s => s.kind === 'rumor');
+    E.assign(gg, ru.uid, ['chaogai', 'baisheng']);
+    E.resolveMain(gg, gg.spots.find(s => s.kind === 'main').uid, 0);
+    const rr = E.settleXun(gg).results.find(x => x.type === 'rumor');
+    const ph = rr.rumor.perHero;
+    assert(ph.length === 2 && ph.every(x => x.scout && x.scout.prof.sides > 0), '两人各掷独立探骰（perHero=2）');
+    assert(ph.every(x => x.scout.prof.dc === D.CFG.scoutDc - D.CFG.dcTagCut * (x.scout.prof.parts.dcCut / D.CFG.dcTagCut)), '各人探DC按各自词条独立减免');
+    assert(rr.win === ph.some(x => x.success), '一人请成即成（win=some(success)）');
+    const winner = ph.find(x => x.success);
+    assert(!!winner && rr.text.includes(winner.name), '判词点名请成者（' + (winner && winner.name) + '）');
+    // 合计率 = 1 − ∏(1−p)
+    const rp = E.rumorProfile(gg, gg.windows[0], ['chaogai', 'baisheng']);
+    const pNone = rp.perHero.reduce((s, x) => s * (1 - x.pSuccess), 1);
+    assert(rp.total === Math.round((1 - pNone) * 100), '合计率=1−∏(1−各人探×请)（' + rp.total + '%）');
+    assert(rp.total > Math.max(...rp.perHero.map(x => Math.round(x.pSuccess * 100))), '多人合计高于任一单人（分头去请的收益）');
+  }
   // 探成请败：身份揭出scouted持久，下旬只请；找种子
   let scoutedFail = false, sfSeed = 0;
   for (let seed = 1; seed < 200 && !scoutedFail; seed++) {
     const gg = E.newGame(seed);
     E.startXun(gg);
     const ru = gg.spots.find(s => s.kind === 'rumor');
-    if (E.assign(gg, ru.uid, ['baisheng']).error) continue; // 白胜探身14高成，运12请易败
+    if (E.assign(gg, ru.uid, ['baisheng']).error) continue; // 白胜探身14高成，人脉12请易败
     E.resolveMain(gg, gg.spots.find(s => s.kind === 'main').uid, 0);
     const r = E.settleXun(gg);
     const rr = r.results.find(x => x.type === 'rumor');
-    if (rr && !rr.win && rr.rumor.scout && rr.rumor.scout.win && gg.windows[0].state === 'scouted') { scoutedFail = true; sfSeed = seed; }
+    if (rr && !rr.win && rr.rumor.anyScout && gg.windows[0].state === 'scouted') { scoutedFail = true; sfSeed = seed; }
   }
   assert(scoutedFail, '探成请败→scouted持久（种子' + sfSeed + '）');
   if (scoutedFail) {
@@ -135,6 +155,7 @@ console.log('\n—— 传闻一站式用例（v0.8.1） ——');
     assert(!!ru2 && ru2.data.scouted && gg.windows[0].state === 'scouted', '过旬不散：下旬传闻仍在且已探明');
     const rp = E.rumorProfile(gg, gg.windows[0], ['chaogai']);
     assert(rp.needScout === false, '已探明下旬只请（needScout=false）');
+    assert(rp.perHero[0].pSuccess === rp.perHero[0].inviteProf.total / 100, '已探明后单人率=请率（免探骰）');
   }
   // 同脾气软门槛：李逵（anchor−80）请吴用（0）→请DC+4，不拒派
   const g2 = E.newGame(11);
@@ -144,8 +165,13 @@ console.log('\n—— 传闻一站式用例（v0.8.1） ——');
   const ru2 = g2.spots.find(s => s.kind === 'rumor');
   const okAssign = E.assign(g2, ru2.uid, ['likui']);
   assert(okAssign.ok, '脾气不合仍可派（软门槛不拒派）');
-  const rp2 = E.rumorProfile(g2, g2.windows[0], ['likui']);
+  const rp2 = E.rumorProfile(g2, g2.windows[0], ['likui']).perHero[0];
   assert(rp2.mismatch && rp2.inviteDc === D.CFG.inviteDc + D.CFG.inviteMismatchPenalty, '脾气不合请DC+4（' + rp2.inviteDc + '）');
+  // 人脉维度：请检定用人脉骰面；贵人相助门槛沿用
+  assert(D.ATTR_CN.yun === '人脉', '第四维改名：运势→人脉');
+  const rp3 = E.rumorProfile(g2, g2.windows[0], ['chaogai']).perHero[0];
+  assert(rp3.inviteProf.sides === g2.heroes.chaogai.attrs.yun, '请骰面=请者人脉值（d' + rp3.inviteProf.sides + '）');
+  assert(rp3.inviteProf.reroll === (g2.heroes.chaogai.attrs.yun >= D.CFG.rerollYun), '贵人相助：人脉≥' + D.CFG.rerollYun + '触发重骰');
   // 过月才散：月末未成传闻过期
   const g3 = E.newGame(31);
   g3.xun = 3;
@@ -154,6 +180,22 @@ console.log('\n—— 传闻一站式用例（v0.8.1） ——');
   if (ms3 && ms3.data.kind === 'climax') E.assign(g3, ms3.uid, ['chaogai', 'liutang', 'baisheng']);
   E.settleXun(g3); // 月末，传闻无人处理
   assert(g3.windows[0].state === 'left', '过月才散：月末未成传闻过期（left）');
+  // 光点错位（修「探出来没请到人会消失」）：多传闻同存时坐标互不覆盖，已探明者优先占首槽
+  {
+    const g4 = E.newGame(5);
+    let allUnique = true, scoutedFirst = true;
+    for (let x = 1; x <= 8; x++) {
+      g4.xun = x; E.startXun(g4);
+      const ru = g4.spots.filter(s => s.kind === 'rumor');
+      const keys = ru.map(r => r.data.pos.x + ',' + r.data.pos.y);
+      if (new Set(keys).size !== keys.length) allUnique = false;
+      const si = ru.findIndex(r => r.data.scouted);
+      if (si > 0) scoutedFirst = false;
+      if (ru[0]) { const w = g4.windows[ru[0].winIdx]; if (w.state === 'open') w.state = 'scouted'; }
+    }
+    assert(allUnique, '多传闻光点错位：连续8旬坐标互不覆盖（修「探明后消失」）');
+    assert(scoutedFirst, '已探明的「相请」优先占首槽，不被新传闻盖住');
+  }
 }
 
 console.log('\n—— 酒宴/人心/出走用例（v0.8） ——');

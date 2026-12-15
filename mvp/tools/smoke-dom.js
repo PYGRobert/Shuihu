@@ -32,7 +32,7 @@ function click(el) { if (!el) { errors.push('元素缺失'); return; } el.dispat
 function ok(cond, msg) { if (cond) console.log('  ✔ ' + msg); else { errors.push(msg); console.error('  ✘ ' + msg); } }
 function ovOpen() { return $('ov-main').style.display !== 'none'; }
 
-/* 掷骰动画异步（滚动~1s+落定+福佑可能~2.5s），等按钮出现 */
+/* 掷骰动画异步（滚动~1s+落定+贵人相助可能~2.5s），等按钮出现 */
 function waitFor(selector, timeout) {
   return new Promise((resolve, reject) => {
     const t0 = Date.now();
@@ -45,6 +45,7 @@ function waitFor(selector, timeout) {
 }
 
 let rateChecked = false, favorChecked = false, unassignChecked = false, elsewhereChecked = false;
+let rumorRateChecked = false, rumorTwo = false;
 
 /* 打开点位并按可用预算派驻（点非disabled且未选中的好汉，直到派驻可点或没人可点） */
 async function assignSpot(uid) {
@@ -103,14 +104,47 @@ async function assignSpot(uid) {
   if (back) click(back); else click($('ov-close'));
 }
 
+/* 传闻点位：尽量点满两人（验证每人独立判定），并验一次逐人骰账 */
+async function assignRumor(uid) {
+  const spotBtn = $('map-nodes').querySelector('[data-spot="' + uid + '"]');
+  click(spotBtn);
+  if (!ovOpen()) { errors.push('传闻弹窗未打开 uid=' + uid); return; }
+  let guard = 0;
+  while (guard++ < 6) {
+    const chip = [...body().querySelectorAll('[data-hero]')].find(b => !b.disabled && !b.classList.contains('on'));
+    if (!chip) break;
+    click(chip);
+  }
+  const picked = body().querySelectorAll('[data-hero].on').length;
+  const steps = body().querySelector('.rumor-steps');
+  if (picked >= 2) {
+    rumorTwo = true;
+    ok(!!steps && (steps.textContent.match(/＝/g) || []).length >= 2, '传闻派驻面板逐人列出各自成功率（' + picked + '人）');
+    ok(steps.textContent.includes('合计请成') && steps.textContent.includes('一人成即成'), '面板给出合计率与「一人成即成」');
+    const rd = body().querySelector('#rate-detail');
+    if (rd && !rumorRateChecked) {
+      rumorRateChecked = true; click(rd);
+      const t = $('sub-body').textContent;
+      ok($('ov-sub').style.display !== 'none' && t.includes('各自掷骰') && (t.includes('① 探（身手）') || t.includes('① 探：已探明')) && t.includes('② 请（人脉）'),
+        '传闻骰账逐人列探/请两道（人脉）');
+      click($('sub-ok'));
+    }
+  }
+  const btn = body().querySelector('#btn-assign');
+  if (btn && !btn.disabled) click(btn);
+  else { const back = body().querySelector('#btn-back'); if (back) click(back); }
+}
+
 /* 旬末结算：逐点位演出直到汇总关闭或结局 */
 async function playSettle() {
   click($('btn-action'));
   let guard = 0, sawDice = false, sawConsequence = false, sawRecap = false, lockChecked = false;
-  while (guard++ < 40) {
+  let sawInviteChain = false, sawNextHero = false;
+  const whoSeq = [];
+  while (guard++ < 60) {
     if ($('ov-sub').style.display !== 'none') { click($('sub-ok')); continue; }
     if (!ovOpen()) break; // 汇总「进入下一旬」点完关闭
-    if (body().querySelector('.ending')) return { ending: true, sawDice, sawConsequence, sawRecap };
+    if (body().querySelector('.ending')) return { ending: true, sawDice, sawConsequence, sawRecap, whoSeq, sawInviteChain, sawNextHero };
     // 演出锁断言（只查一次）：掷骰/后果卡期间×隐藏，点×不关（汇总阶段已解锁，跳过）
     if (!lockChecked && !body().querySelector('.recap-row') && (body().querySelector('.dice-stage') || body().querySelector('#btn-next'))) {
       lockChecked = true;
@@ -127,15 +161,19 @@ async function playSettle() {
       click($('sub-ok'));
     }
     const next = await waitFor('#ov-body #btn-next');
+    const who = body().querySelector('.rumor-who');
+    if (who && whoSeq[whoSeq.length - 1] !== who.textContent) whoSeq.push(who.textContent);
     if (body().querySelector('.die')) {
       ok(!!body().querySelector('.die.landed'), '骰子已落定（动画走完）');
       sawDice = true;
     } else if (next.textContent.includes('下一处')) {
       sawConsequence = true; // ignore/miss 后果卡
     }
+    if (next.textContent.includes('接着请')) sawInviteChain = true;
+    if (next.textContent.includes('下一位')) sawNextHero = true;
     click(next);
   }
-  return { ending: false, sawDice, sawConsequence, sawRecap };
+  return { ending: false, sawDice, sawConsequence, sawRecap, whoSeq, sawInviteChain, sawNextHero };
 }
 
 (async () => {
@@ -157,6 +195,7 @@ try {
   ok($('btn-action').textContent.includes('先去决了'), '章回未决时主按钮点名章回（实际：' + $('btn-action').textContent + '）');
 
   let reachedEnding = false, anyDice = false, anyConsequence = false, anyRecap = false;
+  let allWho = [], anyInviteChain = false, anyNextHero = false;
   for (let xun = 1; xun <= 3; xun++) {
     console.log('\n—— 第' + xun + '旬 ——');
     // 章回未决时结算走引导（aria-disabled，仅第1旬验证）
@@ -171,6 +210,8 @@ try {
     for (const k of order) {
       // 第2旬刻意放空随机点位，逼出 ignore 后果卡（验证「不处理有后果」）
       if (xun === 2 && k.cls.includes('event')) continue;
+      // 传闻单独走：尽量点满2人，验每人独立判定
+      if (k.cls.includes('rumor')) { await assignRumor(k.uid); continue; }
       await assignSpot(k.uid);
     }
     if (xun === 1) {
@@ -189,6 +230,9 @@ try {
     anyDice = anyDice || r.sawDice;
     anyConsequence = anyConsequence || r.sawConsequence;
     anyRecap = anyRecap || r.sawRecap;
+    allWho = allWho.concat(r.whoSeq || []);
+    anyInviteChain = anyInviteChain || r.sawInviteChain;
+    anyNextHero = anyNextHero || r.sawNextHero;
     if (r.ending) { reachedEnding = true; break; }
     ok(!ovOpen(), '汇总结算后进入下一旬布防');
     ok($('map-nodes').querySelectorAll('[data-spot]').length >= 5, '新旬伪地图已重挂光点');
@@ -197,6 +241,11 @@ try {
   ok(anyDice, '结算演出含掷骰动画');
   ok(anyConsequence, '结算演出含ignore/miss后果卡');
   ok(anyRecap, '旬末汇总含recap印章行');
+  // v0.8.2 传闻逐人演出
+  ok(rumorTwo, '传闻可一次派驻2人（分头去请）');
+  ok(rumorRateChecked, '传闻骰账子弹窗已验（每人独立两道）');
+  ok(allWho.length >= 2, '传闻演出逐人推进（名签×' + allWho.length + '：' + allWho.slice(0, 4).join(' / ') + '）');
+  ok(anyInviteChain || anyNextHero, '传闻演出含「接着请」或「下一位」串接（探成接着请=' + anyInviteChain + '，下一位=' + anyNextHero + '）');
 
   // 结局后主界面功能仍可查
   click($('ov-close'));
