@@ -46,23 +46,12 @@
 
   <div class="map-head"><span>水泊舆图 · 本旬点位</span><button class="link" id="btn-log">庄务日志 ›</button></div>
   <div class="pond-map" id="pond-map">
-    <svg class="map-art" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-      <path class="water" d="M-2,52 Q10,38 24,44 Q36,49 42,60 Q48,72 40,84 Q30,96 12,94 Q-2,92 -4,78 Z"/>
-      <path class="water" d="M8,26 Q16,20 26,24 Q32,28 28,34 Q20,40 10,36 Q5,32 8,26 Z"/>
-      <path class="shore" d="M-2,52 Q10,38 24,44 Q36,49 42,60 Q48,72 40,84 Q30,96 12,94"/>
-      <path class="hill" d="M10,72 l6,-9 6,9 Z M18,76 l5,-7 5,7 Z"/>
-      <path class="hill" d="M50,12 l5,-7 5,7 Z M58,15 l4,-6 4,6 Z"/>
-      <path class="road" d="M71,36 Q60,40 50,44 Q34,50 20,62"/>
-      <path class="road" d="M71,36 Q80,30 86,24"/>
-      <path class="road" d="M71,36 Q76,46 76,54 M76,54 Q68,64 62,74"/>
-      <rect class="town" x="84" y="21" width="5" height="4" rx="0.6"/>
-      <rect class="town" x="69" y="33" width="5" height="4" rx="0.6"/>
-      <text class="map-label" x="22" y="66">八百里水泊</text>
-      <text class="map-label" x="80" y="18">郓城县</text>
-      <text class="map-label" x="66" y="30">东溪村</text>
-      <text class="map-label" x="13" y="72">黄泥冈</text>
-      <text class="map-label" x="52" y="8">黄河北岸</text>
-    </svg>
+    <div class="map-art" role="img" aria-label="水泊舆图"></div>
+    <span class="place p-lake">八百里水泊</span>
+    <span class="place p-town">郓城县</span>
+    <span class="place p-village">东溪村</span>
+    <span class="place p-ridge">黄泥冈</span>
+    <span class="place p-river">黄河北岸</span>
     <div class="map-nodes" id="map-nodes"></div>
     <div class="map-legend">
       <span><i class="lg red"></i>章回</span>

@@ -133,7 +133,7 @@ try {
   // R5 伪地图结构断言
   const allPos = [...spots].every(b => b.style.left && b.style.top);
   ok(allPos, '每个光点都有地图坐标');
-  ok(!!$('pond-map').querySelector('.map-art'), '水墨底图SVG存在');
+  ok(!!$('pond-map').querySelector('.map-art') && $('pond-map').querySelectorAll('.place').length === 5, '手绘底图+5个书法地名存在');
   ok($('map-nodes').querySelectorAll('.node.urgent').length === 2, '未处理随机×2有urgent呼吸光晕（章回未决不脉冲，避免双重催促）');
   ok($('btn-action').textContent.includes('章回未决'), '章回未决时主按钮明示原因（实际：' + $('btn-action').textContent + '）');
 
