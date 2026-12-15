@@ -379,6 +379,10 @@
   function seal(h, big) {
     return '<span class="seal ' + (TAG_CLS[h.tag] || 'red') + (big ? ' big' : '') + '">' + h.name[0] + '</span>';
   }
+  function seatLabel(h) {
+    if (!h.seat) return '寨主 · ' + h.tier;
+    return h.star + ' · 第' + h.seat + '位';
+  }
   /* 体力/驱使：图形化大数字块 */
   function statBlocks(h) {
     const c = E.effectiveCost(g, h.id);
@@ -404,7 +408,7 @@
     const o = opts || {};
     return '<div class="hero-card">' +
       '<div class="hc-head">' + seal(h, true) +
-      '<div><b class="hc-name">' + h.name + '</b><small class="hc-nick">' + h.nickname + ' · ' + h.tier + '</small></div></div>' +
+      '<div><b class="hc-name">' + h.name + '</b><small class="hc-nick">' + h.nickname + ' · ' + seatLabel(h) + '</small></div></div>' +
       (o.bio ? '<p class="story">' + h.bio + '</p>' : '') +
       attrGrid(h) +
       statBlocks(h) +
@@ -426,7 +430,7 @@
         return '<button class="hero-chip" data-roster="' + id + '">' +
           seal(h) + '<b>' + h.name + '</b>' +
           '<small class="hc-sub">' + h.nickname + '</small>' +
-          '<small class="hc-sub">' + h.tier + (busy.has(id) ? ' · 在外' : '') + '</small></button>';
+          '<small class="hc-sub">' + seatLabel(h) + (busy.has(id) ? ' · 在外' : '') + '</small></button>';
       }).join('') + '</div>');
     $('ov-body').querySelectorAll('[data-roster]').forEach(b => b.onclick = () => {
       const id = b.dataset.roster, h = g.heroes[id], c = E.effectiveCost(g, id);
