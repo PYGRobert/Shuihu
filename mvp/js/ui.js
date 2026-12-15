@@ -204,10 +204,12 @@
         const elsewhere = busy.has(id) && !sp.assigned.includes(id);
         const isLead = prof && prof.leader === id;
         return '<button class="hero-chip' + (on ? ' on' : '') + (elsewhere ? ' dim' : '') + '" data-hero="' + id + '"' + (elsewhere ? ' disabled' : '') + '>' +
-          '<span class="corner">' + h.tag + '</span>' +
-          '<span class="seal">' + h.name[0] + '</span><b>' + h.name + (on ? ' ✓' : '') + (isLead ? ' 领队' : '') + '</b>' +
-          '<small>' + ATTR()[ev.key || 'yong'] + h.attrs[ev.key || 'yong'] + ' · 运' + h.attrs.yun + ' · 耗' + c + '</small>' +
-          (elsewhere ? '<small>已派驻他处</small>' : '') + '</button>';
+          seal(h) + '<b>' + h.name + (on ? ' ✓' : '') + '</b>' +
+          '<span class="chip-row"><span class="chip ink">' + ATTR()[ev.key || 'yong'] + h.attrs[ev.key || 'yong'] + '</span>' +
+          '<span class="chip tag">耗' + c + '</span>' +
+          (isLead ? '<span class="chip gold">领队</span>' : '') +
+          (h.attrs.yun >= 7 ? '<span class="chip green">福</span>' : '') + '</span>' +
+          (elsewhere ? '<small>在外</small>' : '') + '</button>';
       }).join('') + '</div>' +
       (sel.length ? '<div class="sum">本单：威望占用 ' + cost + ' · 钱粮 ' + newGrain +
         ' · <span class="link" id="favor-detail">好感账 ›</span></div>' : '') +
@@ -373,6 +375,21 @@
 
   /* —— 好汉录/好汉卡 —— */
   const TAGS_CN = { fight:'好勇斗狠', raid:'打家劫舍', bribe:'打点官府', spy:'打探消息', scheme:'设局用计' };
+  const TAG_CLS = { '全':'gold', '勇':'red', '智':'blue', '特':'green' };
+  function seal(h, big) {
+    return '<span class="seal ' + (TAG_CLS[h.tag] || 'red') + (big ? ' big' : '') + '">' + h.name[0] + '</span>';
+  }
+  /* 体力/驱使：图形化大数字块 */
+  function statBlocks(h) {
+    const c = E.effectiveCost(g, h.id);
+    const pips = Array.from({length: h.maxStamina}, (_, i) =>
+      '<i class="pip' + (i < h.stamina ? ' on' : '') + '"></i>').join('');
+    return '<div class="stat-blocks">' +
+      '<div class="sb"><small>体力</small><span class="pips">' + pips + '</span></div>' +
+      '<div class="sb"><small>驱使</small><b>' + c + '</b>' + (c < h.cost ? '<s>' + h.cost + '</s>' : '') + '</div>' +
+      '<div class="sb"><small>粮</small><b>' + h.grain + '</b></div>' +
+      '</div>';
+  }
   function moodOf(h) {
     const d = Math.abs(g.axis - h.anchor);
     return d <= 20 ? '归心' : d <= 50 ? '观望' : '离心';
@@ -386,19 +403,18 @@
     const c = E.effectiveCost(g, id);
     const o = opts || {};
     return '<div class="hero-card">' +
-      '<span class="corner">' + h.tag + '</span>' +
-      '<div class="hc-head"><span class="seal">' + h.name[0] + '</span>' +
+      '<div class="hc-head">' + seal(h, true) +
       '<div><b class="hc-name">' + h.name + '</b><small class="hc-nick">' + h.nickname + ' · ' + h.tier + '</small></div></div>' +
+      (o.bio ? '<p class="story">' + h.bio + '</p>' : '') +
       attrGrid(h) +
+      statBlocks(h) +
       '<div class="chips">' +
       '<span class="chip ' + (h.anchor < 0 ? 'red' : h.anchor > 0 ? 'green' : 'tag') + '">' + axisLabel(h.anchor) + ' ' + Math.abs(h.anchor) + '</span>' +
-      '<span class="chip ink">驱使' + c + '</span><span class="chip gold">粮' + h.grain + '</span>' +
       (h.attrs.yun >= 7 ? '<span class="chip green">福佑·重骰</span>' : '') +
       (h.flaw ? '<span class="chip red">缺陷·' + h.flaw + '</span>' : '') +
       (o.reveal ? '<span class="chip gold">粮−' + o.cost + '</span><span class="chip ink">望+2</span>' : '') +
       '</div>' +
       miniAxis(h.anchor, g.axis) +
-      (o.bio ? '<p class="story">' + h.bio + '</p>' : '') +
       '</div>';
   }
   function showRoster() {
@@ -408,20 +424,18 @@
       '<div class="hero-row">' + g.roster.map(id => {
         const h = g.heroes[id];
         return '<button class="hero-chip" data-roster="' + id + '">' +
-          '<span class="corner">' + h.tag + '</span>' +
-          '<span class="seal">' + h.name[0] + '</span><b>' + h.name + '</b>' +
-          '<small>' + axisLabel(h.anchor) + ' · 好感' + h.favor + '</small>' +
-          '<small>' + (busy.has(id) ? '在外办差' : moodOf(h)) + ' · 运' + h.attrs.yun + '</small></button>';
+          seal(h) + '<b>' + h.name + '</b>' +
+          '<small class="hc-sub">' + h.nickname + '</small>' +
+          '<small class="hc-sub">' + h.tier + (busy.has(id) ? ' · 在外' : '') + '</small></button>';
       }).join('') + '</div>');
     $('ov-body').querySelectorAll('[data-roster]').forEach(b => b.onclick = () => {
       const id = b.dataset.roster, h = g.heroes[id], c = E.effectiveCost(g, id);
       openSub(h.name + ' · ' + h.nickname,
         heroCard(id, { bio: true }) +
-        '<div class="sum">好感' + h.favor + ' · 体力' + h.stamina + '/' + h.maxStamina +
-        ' · 与你相距' + Math.abs(g.axis - h.anchor) + ' → ' + moodOf(h) +
-        (c < h.cost ? '<br>驱使' + c + '（原' + h.cost + '，好感折扣）' : '') + '</div>' +
-        '<div class="sum">喜：' + h.likes.map(t => TAGS_CN[t] || t).join('、') +
-        '<br>恶：' + h.hates.map(t => TAGS_CN[t] || t).join('、') + '</div>');
+        '<div class="chips like-row">' +
+        h.likes.map(t => '<span class="chip green">喜·' + (TAGS_CN[t] || t) + '</span>').join('') +
+        h.hates.map(t => '<span class="chip red">恶·' + (TAGS_CN[t] || t) + '</span>').join('') +
+        '</div>');
     });
   }
 
