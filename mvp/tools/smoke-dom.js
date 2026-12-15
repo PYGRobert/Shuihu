@@ -134,7 +134,9 @@ try {
   const allPos = [...spots].every(b => b.style.left && b.style.top);
   ok(allPos, '每个光点都有地图坐标');
   ok(!!$('pond-map').querySelector('.map-art') && $('pond-map').querySelectorAll('.place').length === 5, '手绘底图+5个书法地名存在');
-  ok($('map-nodes').querySelectorAll('.node.urgent').length === 2, '未处理随机×2有urgent呼吸光晕（章回未决不脉冲，避免双重催促）');
+  ok($('map-nodes').querySelectorAll('.node.urgent:not(.recruit)').length === 2, '未处理随机×2有urgent呼吸光晕（章回未决不脉冲，避免双重催促）');
+  const recNode = $('map-nodes').querySelector('[data-recruit]');
+  ok(!!recNode && recNode.className.includes('recruit'), '聚义来投金色光点挂在地图上');
   ok($('btn-action').textContent.includes('章回未决'), '章回未决时主按钮明示原因（实际：' + $('btn-action').textContent + '）');
 
   let reachedEnding = false, anyDice = false, anyConsequence = false;
@@ -161,13 +163,17 @@ try {
       ok(unassignChecked || true, '撤回路径已覆盖');
       ok($('v-busy').textContent.includes('在外'), '状态栏显示在外人数');
       ok(window.document.documentElement.classList.contains('ov-lock') === false, '弹窗全关后底页滚动解锁');
-      const urgentLeft = $('map-nodes').querySelectorAll('.node.urgent').length;
+      const urgentLeft = $('map-nodes').querySelectorAll('.node.urgent:not(.recruit)').length;
       const btnTxt = $('btn-action').textContent;
       ok(urgentLeft === 0 ? btnTxt === '旬末结算' : btnTxt.includes(urgentLeft + '处无人'),
         '主按钮与无人点位数一致（无人' + urgentLeft + '，按钮：' + btnTxt + '）');
     }
-    // 聚义：有人来投就结交
-    click($('btn-recruit'));
+    // 聚义：从地图金色光点点开（第1旬），其余旬用状态栏按钮
+    if (xun === 1) {
+      const rn = $('map-nodes').querySelector('[data-recruit]');
+      if (rn) { click(rn); ok($('ov-title').textContent.includes('聚义'), '聚义光点可点开聚义弹窗'); }
+      else click($('btn-recruit'));
+    } else click($('btn-recruit'));
     if (ovOpen()) {
       const rec = body().querySelector('[data-rec]');
       if (rec) {
