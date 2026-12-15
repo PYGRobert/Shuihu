@@ -106,7 +106,7 @@
       try {
         if (!document.fullscreenElement) {
           await document.documentElement.requestFullscreen();
-          if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape').catch(() => {});
+          if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('portrait').catch(() => {});
         } else {
           if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
           await document.exitFullscreen();

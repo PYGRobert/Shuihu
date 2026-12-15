@@ -126,14 +126,14 @@ body {
 }
 /* —— 苏丹式伪地图：光点事件 + 水墨底图 —— */
 .pond-map {
-  position: relative; width: 100%; aspect-ratio: 16 / 10;
+  position: relative; width: 100%; aspect-ratio: 4 / 5;
   border: 1px solid rgba(43,38,32,0.35); border-radius: 8px; overflow: hidden;
   background: #e9e2d0;
   box-shadow: 0 2px 10px rgba(43,38,32,0.18);
 }
 .map-art {
   position: absolute; inset: 0;
-  background: url("map.jpg") center / cover no-repeat;
+  background: url("map-v.jpg") center / cover no-repeat;
 }
 /* 轻微的纸色统一罩，压住图片与UI的色差 */
 .pond-map::after {
@@ -149,11 +149,11 @@ body {
   padding: 5px 2px; line-height: 1;
   box-shadow: 1px 1px 0 rgba(43,38,32,0.12);
 }
-.p-lake { left: 38%; top: 40%; font-size: 13px; color: #3a5a44; }
-.p-town { left: 84%; top: 14%; }
-.p-village { left: 60%; top: 78%; }
-.p-ridge { left: 15%; top: 16%; color: #7a4a20; }
-.p-river { left: 30%; top: 3%; writing-mode: horizontal-tb; letter-spacing: 2px; padding: 2px 6px; font-size: 11px; }
+.p-lake { left: 30%; top: 72%; font-size: 13px; color: #3a5a44; }
+.p-town { left: 87%; top: 13%; }
+.p-village { left: 88%; top: 40%; }
+.p-ridge { left: 6%; top: 27%; color: #7a4a20; }
+.p-river { left: 24%; top: 2%; writing-mode: horizontal-tb; letter-spacing: 2px; padding: 2px 6px; font-size: 11px; }
 .map-nodes { position: absolute; inset: 0; z-index: 2; }
 /* 光点：热区44px，视觉核心小圆点 + 呼吸光晕 */
 .node {
@@ -218,7 +218,7 @@ body {
   border: 1px solid var(--line); border-radius: 4px; background: rgba(244,239,228,0.86);
   color: var(--ink-soft); font-size: 15px; cursor: pointer; font-family: inherit;
 }
-/* 横屏：地图吃掉剩余高度，光点名牌常显 */
+/* 横屏：竖版地图限高居中（保持构图不裁切），两侧纸底 */
 @media (orientation: landscape) {
   .cover, .main { padding: 10px 14px; }
   .topbar { padding-bottom: 6px; margin-bottom: 8px; }
@@ -226,15 +226,12 @@ body {
   .axis-read { margin-bottom: 6px; }
   .statbar { margin-bottom: 8px; }
   .map-head { margin-bottom: 6px; padding-bottom: 4px; }
-  .pond-map { aspect-ratio: auto; height: calc(100dvh - 196px); min-height: 220px; }
+  .pond-map { height: calc(100dvh - 210px); min-height: 220px; width: auto; aspect-ratio: 4 / 5; margin: 0 auto; }
   .map-tip { display: none; }
   .bottombar { margin-top: 8px; padding: 6px 0 calc(6px + env(safe-area-inset-bottom, 0px)); }
   .opt.big { padding: 10px; font-size: 15px; }
   .overlay { align-items: center; padding: 12px; }
   .panel { max-width: 520px; max-height: 92dvh; border-radius: 8px; animation: none; }
-}
-@media (max-width: 480px) and (orientation: portrait) {
-  .pond-map { aspect-ratio: 4 / 5; }
 }
 .opt {
   display: block; width: 100%; text-align: left; font-family: inherit;
