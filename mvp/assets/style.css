@@ -42,7 +42,7 @@ body {
 /* 封面镜窗：水寨圆形裁切（评审v3 P1-9，样张已确认） */
 .cover-vignette {
   width: 160px; height: 160px; margin: 0 auto; border-radius: 50%;
-  background: url("cover-vignette.png?v=27") center / cover no-repeat;
+  background: url("cover-vignette.png?v=28") center / cover no-repeat;
   box-shadow: 2px 2px 0 rgba(43,38,32,0.10);
 }
 .cover .opt.big { max-width: 320px; margin: 0 auto; }
@@ -146,7 +146,7 @@ body {
 }
 .map-art {
   position: absolute; inset: 0;
-  background: url("map-v.jpg?v=27") center / cover no-repeat;
+  background: url("map-v.jpg?v=28") center / cover no-repeat;
 }
 /* 纸色统一罩+暗角：让底图与UI纸同温 */
 .pond-map::after {
