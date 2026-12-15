@@ -42,7 +42,7 @@ body {
 /* 封面镜窗：水寨圆形裁切（评审v3 P1-9，样张已确认） */
 .cover-vignette {
   width: 160px; height: 160px; margin: 0 auto; border-radius: 50%;
-  background: url("cover-vignette.png?v=24") center / cover no-repeat;
+  background: url("cover-vignette.png?v=25") center / cover no-repeat;
   box-shadow: 2px 2px 0 rgba(43,38,32,0.10);
 }
 .cover .opt.big { max-width: 320px; margin: 0 auto; }
@@ -146,7 +146,7 @@ body {
 }
 .map-art {
   position: absolute; inset: 0;
-  background: url("map-v.jpg?v=24") center / cover no-repeat;
+  background: url("map-v.jpg?v=25") center / cover no-repeat;
 }
 /* 纸色统一罩+暗角：让底图与UI纸同温 */
 .pond-map::after {
@@ -215,9 +215,9 @@ body {
   font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; padding: 0 3px;
 }
 .node.main .node-badge { background: var(--seal); }
-/* 江湖传闻/相请：深金光点（纸底对比5.27，原#b8860b仅2.84） */
-.node.recruit .node-core, .node.invite .node-core { background: #7a5f18; box-shadow: 0 0 11px 4px rgba(122,95,24,0.8); width: 16px; height: 16px; }
-.node.urgent.recruit .node-core, .node.urgent.invite .node-core { color: #7a5f18; }
+/* 江湖传闻（一站式常驻）：深金光点（纸底对比5.27，原#b8860b仅2.84） */
+.node.recruit .node-core, .node.rumor .node-core { background: #7a5f18; box-shadow: 0 0 11px 4px rgba(122,95,24,0.8); width: 16px; height: 16px; }
+.node.urgent.recruit .node-core, .node.urgent.rumor .node-core { color: #7a5f18; }
 /* 光点下小名牌（横屏才显示，竖屏靠点开） */
 .node-name {
   position: absolute; top: 34px; left: 50%; transform: translateX(-50%);
@@ -322,6 +322,10 @@ body {
 .need-tag.blue { color: #2f5d7c; background: #dde7ee; border-color: rgba(47,93,124,0.45); }
 .need-tag.green { color: var(--jade); background: var(--jade-soft); border-color: rgba(58,107,74,0.45); }
 .need-tag.ok { border-style: solid; }
+/* 传闻一站式：探→请两道检定预览 */
+.rumor-steps { font-size: 13px; line-height: 1.9; background: var(--paper-deep); border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; margin: 8px 0; }
+.rumor-steps b { color: var(--seal); font-size: 15px; }
+.rumor-steps small { color: var(--ink-soft); font-size: 11px; }
 /* 骰账演出（R2） */
 .dice-row { display: flex; align-items: center; gap: 10px; justify-content: center; margin: 10px 0; }
 .die {

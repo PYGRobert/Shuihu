@@ -76,14 +76,14 @@
     wireMap();
   }
 
-  const KIND_LABEL = { station: '常驻', event: '随机', main: '章回', invite: '相请' };
+  const KIND_LABEL = { station: '常驻', event: '随机', main: '章回', rumor: '传闻' };
   function renderMap() {
     $('map-nodes').innerHTML = g.spots.map(sp => {
       const isChoice = sp.kind === 'main' && sp.data.kind !== 'climax';
       const urgent = !sp.resolved && !sp.assigned.length &&
-        (sp.kind === 'event' || sp.kind === 'invite' || (sp.kind === 'main' && !isChoice));
+        (sp.kind === 'event' || sp.kind === 'rumor' || (sp.kind === 'main' && !isChoice));
       const pos = sp.data.pos || { x: 50, y: 50 };
-      const cls = sp.kind === 'invite' ? 'invite' : sp.kind;
+      const cls = sp.kind === 'rumor' ? 'rumor' : sp.kind;
       return '<button class="node ' + cls + (sp.resolved ? ' done' : '') + (urgent ? ' urgent' : '') +
         '" data-spot="' + sp.uid + '" style="left:' + pos.x + '%;top:' + pos.y + '%" aria-label="' + sp.data.title + '">' +
         '<span class="node-core"></span>' +
@@ -91,16 +91,6 @@
         '<span class="node-name">' + sp.data.title + '</span>' +
         '</button>';
     }).join('');
-    // 江湖传闻：金色光点挂庄门口（open未打探 / scouted已打探待请）
-    const openWins = g.windows.filter(w => w.state === 'open' || w.state === 'scouted').length;
-    if (openWins) {
-      const scouted = g.windows.some(w => w.state === 'scouted');
-      $('map-nodes').insertAdjacentHTML('beforeend',
-        '<button class="node recruit urgent" data-recruit="1" style="left:66%;top:49%" aria-label="江湖传闻">' +
-        '<span class="node-core"></span>' +
-        '<span class="node-name">' + (scouted ? '传闻·已打探' : '江湖传闻') + '</span></button>');
-      $('map-nodes').querySelector('[data-recruit]').onclick = () => showRecruit();
-    }
     $('map-nodes').querySelectorAll('[data-spot]').forEach(b => b.onclick = () => openSpot(+b.dataset.spot));
     updateMapMode();
   }
@@ -191,16 +181,31 @@
     });
   }
 
-  /* —— 派驻面板（v0.8：好汉免扣银+庄客/乡勇行+骰账+同脾气门槛） —— */
+  /* —— 派驻面板（v0.8.1：好汉免扣银+庄客/乡勇行+骰账；传闻一站式探→请） —— */
   function renderAssign() {
     const sp = curSpot, ev = E.spotEv(g, sp);
     const busy = E.busyHeroes(g);
+    const isRumor = sp.kind === 'rumor';
+    const w = isRumor ? g.windows[sp.winIdx] : null;
+    const rp = isRumor && sel.length ? E.rumorProfile(g, w, sel) : null;
     const prof = sel.length ? E.diceProfile(g, ev, sel) : null;
     const err = sel.length ? E.validateAssign(g, sp, sel) : null;
     const covered = new Set(sel.filter(id => !E.isLabor(id)).map(id => g.heroes[id].tag).filter(t => ev.tags.includes(t)));
-    const needRow = ev.tags.length ? '<div class="need-row">' + ev.tags.map(t =>
+    const needRow = (!isRumor && ev.tags.length) ? '<div class="need-row">' + ev.tags.map(t =>
       '<span class="need-tag ' + (TAG_CLS[t] || 'red') + (covered.has(t) ? ' ok' : '') + '">' + t + (covered.has(t) ? ' ✓' : ' ✗') + '</span>'
     ).join('') + '<small>' + (covered.size === ev.tags.length ? '门槛尽减' : '每路−4') + '</small></div>' : '';
+    // 传闻一站式：探→请两道检定预览
+    let rumorRow = '';
+    if (isRumor && rp) {
+      const sp2 = rp.scoutProf, ip = rp.inviteProf;
+      const scoutLine = rp.needScout
+        ? '① 探 · ' + E.unitName(g, sp2.leader) + ' 身手 d' + sp2.sides + '+' + sp2.bonus + ' ≥ ' + sp2.dc + ' → <b>' + sp2.total + '%</b>'
+        : '① 探 · 已探明（免）';
+      const inviteLine = '② 请 · ' + E.unitName(g, ip.leader) + ' 运势 d' + ip.sides + '+' + ip.bonus + ' ≥ ' + ip.dc + ' → <b>' + ip.total + '%</b>' +
+        (rp.mismatch ? ' <span class="chip red">脾气不合+' + D.CFG.inviteMismatchPenalty + '</span>' : '');
+      rumorRow = '<div class="rumor-steps">' + scoutLine + '<br>' + inviteLine +
+        '<br><small>探成才请；探成请败身份已揭，下旬可再派。过月才散。</small></div>';
+    }
     $('ov-title').textContent = KIND_LABEL[sp.kind] + ' · ' + sp.data.title;
     const panel = $('ov-main').querySelector('.panel');
     const keepScroll = panel.scrollTop;
@@ -209,12 +214,13 @@
       const on = sel.includes(id);
       const elsewhere = busy.has(id) && !sp.assigned.includes(id);
       const isLead = prof && prof.leader === id;
+      const attrKey = isRumor ? (rp && rp.needScout ? 'shen' : 'yun') : (ev.key || 'yong');
       return '<button class="hero-chip' + (on ? ' on' : '') + (elsewhere ? ' dim' : '') + '" data-hero="' + id + '"' + (elsewhere ? ' disabled' : '') + '>' +
         (elsewhere ? '<span class="out-badge">在外</span>' : '') +
         (h.attrs.yun >= D.CFG.rerollYun ? '<span class="fu-badge">福</span>' : '') +
         seal(h) + '<b>' + h.name + (on ? ' ✓' : '') + '</b>' +
-        '<span class="chip-row"><span class="chip ink">' + ATTR()[ev.key || 'yong'] + h.attrs[ev.key || 'yong'] + '</span>' +
-        (isLead ? '<span class="chip gold">领队</span>' : '') + '</span>' +
+        '<span class="chip-row"><span class="chip ink">' + ATTR()[attrKey] + h.attrs[attrKey] + '</span>' +
+        (isLead && !isRumor ? '<span class="chip gold">领队</span>' : '') + '</span>' +
         '</button>';
     }).join('') + '</div>';
     // 庄客行（非勇武点位）
@@ -236,8 +242,11 @@
     const cost = E.spotCost(g, sp);
     $('ov-body').innerHTML =
       '<p class="story">' + (sp.data.text || '') + (ev.note ? '<br><small>' + ev.note + '</small>' : '') + '</p>' +
-      needRow +
-      '<div class="rate">' + (prof
+      needRow + rumorRow +
+      '<div class="rate">' + (isRumor
+        ? (sel.length ? '<span class="muted">一次派驻，探请两道骰（见上）</span> <span class="link" id="rate-detail">骰账 ›</span>'
+          : '<span class="muted">点选好汉（最多' + (sp.data.max || 3) + '人）· 探看身手 · 请看运势</span>')
+        : prof
         ? (sp.data.noRoll ? '花银即成 <b>全员好感+' + D.CFG.feastFavor + '</b>'
           : '成功率 <b>' + prof.total + '%</b> <small>d' + prof.sides + '+' + prof.bonus + ' ≥ ' + prof.dc + (prof.reroll ? ' · 福佑' : '') + '</small> <span class="link" id="rate-detail">骰账 ›</span>')
         : '<span class="muted">点选好汉（最多' + (sp.data.max || 3) + '人）· 关键：' + ATTR()[ev.key || 'yong'] + '</span>') + '</div>' +
@@ -247,8 +256,9 @@
         ' · <span class="link" id="favor-detail">好感账 ›</span></div>' : '') +
       (err ? '<div class="err">' + err + '</div>' : '') +
       '<div class="err" id="pick-full" style="display:none">此点位最多' + (sp.data.max || 3) + '人，先撤一位再换</div>' +
-      '<button class="opt primary" id="btn-assign"' + (!sel.length || err ? ' disabled' : '') + '>' + (sp.data.noRoll ? '开席' : '派驻') + (sel.length ? '（' + sel.length + '人）' : '') + '</button>' +
+      '<button class="opt primary" id="btn-assign"' + (!sel.length || err ? ' disabled' : '') + '>' + (sp.data.noRoll ? '开席' : isRumor ? (rp && rp.needScout ? '探请' : '相请') : '派驻') + (sel.length ? '（' + sel.length + '人）' : '') + '</button>' +
       (sp.assigned.length ? '<button class="opt ghost" id="btn-unassign">撤回人马（退开销）</button>' : '') +
+      (isRumor ? '<div class="pass-row"><span class="link pass-link" id="rumor-pass">不理会这桩传闻 ›</span></div>' : '') +
       '<button class="opt ghost" id="btn-back">返回舆图</button>';
     panel.scrollTop = keepScroll;
     $('ov-body').querySelectorAll('[data-hero]').forEach(b => b.onclick = () => {
@@ -266,6 +276,17 @@
       renderAssign();
     });
     const rd = $('rate-detail'); if (rd) rd.onclick = () => {
+      if (isRumor) {
+        const rp2 = E.rumorProfile(g, w, sel), s = rp2.scoutProf.parts, iv = rp2.inviteProf.parts;
+        const line = (label, p, pr) => label + '：' + E.unitName(g, pr.leader) + ' d' + pr.sides + '+' + pr.bonus + ' ≥ ' + pr.dc +
+          '（词条−' + p.dcCut + '，单次' + p.p1 + '%' + (pr.reroll ? '，福佑重骰→' + pr.total + '%' : '') + '）';
+        openSub('骰账 · 探请两道',
+          '<div class="sum">' + (rp2.needScout ? line('① 探（身手）', s, rp2.scoutProf) : '① 探：已探明，免骰') +
+          '<br>' + line('② 请（运势）', iv, rp2.inviteProf) +
+          (rp2.mismatch ? '<br><span class="chain">脾气不合：请DC+' + D.CFG.inviteMismatchPenalty + '（派与目标同脾气者免）</span>' : '') +
+          '<br><small>探成才请；探成请败身份已揭，下旬只请。天骰1必败满值必成。</small></div>');
+        return;
+      }
       const prof2 = E.diceProfile(g, ev, sel), p = prof2.parts;
       const leadName = E.unitName(g, prof2.leader);
       openSub('骰账 · 成功率构成',
@@ -280,10 +301,14 @@
     };
     const fd = $('favor-detail'); if (fd) fd.onclick = () => {
       if (sp.data.noRoll) { openSub('好感账 · 酒宴', '<div class="sum">全员好感 +' + D.CFG.feastFavor + '（在寨' + g.roster.length + '人）</div>'); return; }
-      const acc = E.favorAccount(g, ev, sel);
+      const acc = E.favorAccount(g, isRumor ? { key: 'shen', favorKind: 'spy' } : ev, sel);
       openSub('好感账（派出×2）',
         '<div class="sum">' + (acc.length ? acc.map(a => a.name + ' ' + (a.delta >= 0 ? '+' : '') + a.delta).join('<br>') : '庄客乡勇无喜恶，不计好感') + '</div>' +
-        '<p class="story"><small>顺其性格加倍开心，逆其性格加倍恼火。</small></p>');
+        '<p class="story"><small>' + (isRumor ? '探请按打探消息计喜恶。' : '') + '顺其性格加倍开心，逆其性格加倍恼火。</small></p>');
+    };
+    const rpPass = $('rumor-pass'); if (rpPass) rpPass.onclick = () => {
+      E.passRecruit(g, sp.winIdx);
+      closeOv(); render();
     };
     $('btn-assign').onclick = () => {
       const r = E.assign(g, sp.uid, sel);
@@ -315,6 +340,9 @@
         '<p class="story">' + res.text + '</p>';
       if (res.chain) after += '<p class="story chain">⚡ ' + res.chain.text + '</p>';
       diceSequence(res.roll, after, next, '下一处 ›');
+    } else if (res.type === 'rumor') {
+      openOv('传闻 · ' + res.spot.data.title, '');
+      playRumor(res, next);
     } else if (res.type === 'feast') {
       openOv('常驻 · ' + res.spot.data.title,
         '<div class="verdict win">开席</div>' +
@@ -326,6 +354,31 @@
       openOv(KIND_LABEL[res.spot.kind] + ' · ' + res.spot.data.title,
         '<p class="story">' + res.text + '</p>' + (res.delta ? fxChips(res.delta) : '') +
         '<button class="opt primary" id="btn-next">下一处 ›</button>');
+      $('btn-next').onclick = next;
+    }
+  }
+
+  /* 传闻一站式演出：探骰→（探成）请骰→判词；探成请败揭示身份卡 */
+  function playRumor(res, next) {
+    const rr = res.rumor;
+    const accSum = res.acc.length ? '<div class="sum">' + res.acc.map(a => a.name + ' 好感' + (a.delta >= 0 ? '+' : '') + a.delta).join(' · ') + '</div>' : '';
+    const verdict = '<div class="verdict ' + (res.win ? 'win' : 'lose') + '">' + (res.win ? '请到了' : '未成') + '</div>';
+    const reveal = (res.scoutedNow || rr.needScout === false) && res.hero
+      ? heroCard(res.hero, { bio: true }) : '';
+    const after = verdict + accSum + '<p class="story">' + res.text + '</p>' + (res.win ? reveal : (res.scoutedNow ? reveal : ''));
+    if (rr.needScout && rr.scout) {
+      diceSequence(rr.scout, '<div class="verdict ' + (rr.scout.win ? 'win' : 'lose') + '">' + (rr.scout.win ? '探明了' : '没探出') + '</div>', () => {
+        if (rr.scout.win && rr.invite) {
+          diceSequence(rr.invite, after, next, '下一处 ›');
+        } else {
+          $('ov-body').innerHTML = after + '<button class="opt primary" id="btn-next">下一处 ›</button>';
+          $('btn-next').onclick = next;
+        }
+      }, rr.scout.win && rr.invite ? '接着请 ›' : '下一处 ›');
+    } else if (rr.invite) {
+      diceSequence(rr.invite, after, next, '下一处 ›');
+    } else {
+      $('ov-body').innerHTML = after + '<button class="opt primary" id="btn-next">下一处 ›</button>';
       $('btn-next').onclick = next;
     }
   }
@@ -379,8 +432,9 @@
   let lastResults = [];
   function recapRow(results) {
     return '<div class="recap-row">' + results.map((r, i) => {
-      const cls = (r.type === 'roll' || r.type === 'feast') ? (r.win ? 'win' : 'lose') : 'empty';
-      const ch = r.type === 'feast' ? '宴' : (r.type === 'roll' ? (r.win ? '成' : '败') : '空');
+      const decided = r.type === 'roll' || r.type === 'feast' || r.type === 'rumor';
+      const cls = decided ? (r.win ? 'win' : 'lose') : 'empty';
+      const ch = r.type === 'feast' ? '宴' : r.type === 'rumor' ? (r.win ? '请' : '探') : (r.type === 'roll' ? (r.win ? '成' : '败') : '空');
       return '<button class="recap-seal ' + cls + '" data-recap="' + i + '" aria-label="' + r.spot.data.title + '">' + ch + '</button>';
     }).join('') + '</div>';
   }
@@ -407,65 +461,6 @@
     E.startXun(g);
     $('btn-next').onclick = () => { summaryOpen = false; closeOv(); render(); };
     $('ov-body').querySelectorAll('[data-recap]').forEach(b => b.onclick = () => showRecapDetail(+b.dataset.recap));
-  }
-
-  /* —— 传闻（v0.8两段式：打探即时 / 相请旬末） —— */
-  function showRecruit() {
-    const open = g.windows.map((w, i) => ({ ...w, i })).filter(w => w.state === 'open');
-    const scouted = g.windows.map((w, i) => ({ ...w, i })).filter(w => w.state === 'scouted');
-    if (!open.length && !scouted.length) {
-      openOv('江湖传闻', '<p class="story">眼下没有传闻。旬数推进，自有消息。</p>');
-      return;
-    }
-    let html = '';
-    if (open.length) {
-      html += '<p class="story chain">传闻须先打探，探明来路方可相请。本旬不打探即散。</p>' + open.map(w =>
-        '<div class="recruit"><p class="story">' + w.text + '</p>' +
-        '<div class="chips"><span class="chip tag">' + w.hint + '</span></div>' +
-        '<button class="opt" data-scout="' + w.i + '"><b>派人打探</b><small>即时掷骰 · 身手/特智对口</small></button>' +
-        '<div class="pass-row"><span class="link pass-link" data-pass="' + w.i + '">不理会，由他去 ›</span></div></div>'
-      ).join('');
-    }
-    if (scouted.length) {
-      html += '<p class="story">已探明来路，可派同脾气好汉去请（舆图金色「相请」光点，旬末结算）：</p>' + scouted.map(w => {
-        const h = D.HEROES[w.hero];
-        return '<div class="recruit"><div class="chips"><span class="chip gold">' + h.name + ' · ' + h.nickname + '</span>' +
-          '<span class="chip ' + (h.anchor < 0 ? 'red' : h.anchor > 0 ? 'green' : 'tag') + '">' + axisLabel(h.anchor) + '</span>' +
-          (w.referrer ? '<span class="chip tag">需' + D.HEROES[w.referrer].name + '引荐</span>' : '') + '</div>' +
-          '<div class="pass-row"><span class="link pass-link" data-pass="' + w.i + '">不请了，由他去 ›</span></div></div>';
-      }).join('');
-    }
-    openOv('江湖传闻', html);
-    $('ov-body').querySelectorAll('[data-scout]').forEach(b => b.onclick = () => showScout(+b.dataset.scout));
-    $('ov-body').querySelectorAll('[data-pass]').forEach(b => b.onclick = () => {
-      E.passRecruit(g, +b.dataset.pass);
-      closeOv(); render();
-    });
-  }
-  /* 打探：选1空闲好汉，即时掷骰演出 */
-  function showScout(winIdx) {
-    const w = g.windows[winIdx];
-    const free = E.freeHeroes(g);
-    if (!free.length) { openSub('无人可派', '<p class="story">好汉都在外，本旬无人可去打探。</p>'); return; }
-    openOv('打探 · 选人',
-      '<p class="story">' + w.text + '</p>' +
-      '<div class="hero-row">' + free.map(id => {
-        const h = g.heroes[id];
-        return '<button class="hero-chip" data-scout-hero="' + id + '">' + seal(h) + '<b>' + h.name + '</b>' +
-          '<span class="chip-row"><span class="chip ink">身手' + h.attrs.shen + '</span></span></button>';
-      }).join('') + '</div>' +
-      '<button class="opt ghost" id="btn-back">返回</button>');
-    $('btn-back').onclick = () => showRecruit();
-    $('ov-body').querySelectorAll('[data-scout-hero]').forEach(b => b.onclick = () => {
-      const r = E.scout(g, winIdx, b.dataset.scoutHero);
-      if (r.error) { openSub('打探不成', '<p class="story">' + r.error + '</p>'); return; }
-      setOvLock(true);
-      const after = r.win
-        ? '<div class="verdict win">探明了</div>' + heroCard(r.hero, { bio: true }) +
-          '<p class="story"><small>可派与' + r.name + '同脾气的好汉去相请（舆图金色光点）。</small></p>'
-        : '<div class="verdict lose">没探出</div><p class="story">没探出虚实，那传闻仍是个谜。本旬可换人再探。</p>';
-      diceSequence(r.roll, after, () => { setOvLock(false); closeOv(); render(); }, '返回庄上');
-    });
   }
 
   /* —— 好汉录/好汉卡 —— */

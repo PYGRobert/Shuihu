@@ -1,7 +1,7 @@
 /* 梁山客星 MVP · 数据层
- * v0.8：人力/乡勇分离（庄客干杂务，乡勇跟打斗+2助手，10庄客训1乡勇）；
- * 来投改传闻两段式（打探即时/相请旬末，不花银）；好感月度漂移+离心提示+≤0出走；
- * 常驻共赏酒宴（花银全员+6）；月薪改名日常用度。属性骰化/银两口径承 v0.7。
+ * v0.8.1：传闻改一站式常驻（一次派驻探+请两道检定，探成请败可再派，过月才散）；
+ * 人力/乡勇分离（庄客干杂务，乡勇跟打斗+2助手，10庄客训1乡勇）；
+ * 好感月度漂移+离心提示+≤0出走；常驻共赏酒宴（花银全员+6）；日常用度。属性骰化/银两口径承 v0.7。
  * 数值除注明外均 [PLACEHOLDER · 验证路径见 docs/核心设计v0.8]。
  */
 'use strict';
@@ -93,8 +93,9 @@ const ALIEN_EVENT = { id:'alien', title:'弟兄离心', kind:'随机', pos:{x:46
   favorWin:12, favorLose:4, ignoreFavor:-6,
   ignoreText:'你没理会，那弟兄愈发沉默，席间独自饮酒。' };
 
-/* 传闻（v0.8，替代来投）：两段式。open=模糊传闻；scouted=打探揭身份后持久等请。
- * 打探即时（shen/dc7/特智），相请旬末（yun/dc8/本词条），同脾气|axis−anchor|≤inviteAxisDist，不花银。 */
+/* 传闻（v0.8.1，一站式常驻）：作为常驻点位挂图，一次派驻两道检定——
+ * 探（shen/dc7/特智）成→请（yun/dc7/目标词条）。探成请败状态持久，下旬只请。
+ * 过旬不散，月末才过期。同脾气为软门槛：请者脾气不合→请DC+inviteMismatchPenalty。不花银。 */
 const WINDOWS = [
   { hero:'wuyong',  order:1, needFavor:0,  referrer:null,
     text:'庄外来了个学究模样的人，眉清目秀，面白须长，自称有一套取那注富贵的计策，只不知他肚里有多少墨水。',
@@ -162,8 +163,8 @@ const CFG = {
   pClamp:[0.05,0.95],
   windowCooldown:1,
   climaxMissAxis:-4,
-  /* v0.8 传闻 */
-  scoutDc:7, scoutTags:['特','智'], inviteDc:7, inviteAxisDist:30,
+  /* v0.8.1 传闻一站式：探DC/请DC，同脾气软门槛（不合请DC+4） */
+  scoutDc:7, scoutTags:['特','智'], inviteDc:7, inviteAxisDist:30, inviteMismatchPenalty:4,
   /* v0.8 人心（月度漂移） */
   favorDriftBase:60, favorDriftK:0.1, favorDriftClamp:12,
   favorWarn:20, alienWinFavor:12, alienLoseFavor:4, alienIgnoreFavor:-6,
