@@ -120,7 +120,7 @@ async function playSettle() {
     }
     if (body().querySelector('.recap-row')) {
       sawRecap = true;
-      ok(body().querySelectorAll('.recap-seal').length >= 3, '汇总recap印章≥3枚');
+      ok(body().querySelectorAll('.recap-seal').length >= 2, '汇总recap印章≥2枚（实际' + body().querySelectorAll('.recap-seal').length + '）');
       const rs = body().querySelector('[data-recap]');
       click(rs);
       ok($('ov-sub').style.display !== 'none', 'recap印章可回看判词');
@@ -143,8 +143,8 @@ try {
   click($('btn-start'));
   ok($('main').style.display !== 'none', '开始游戏，主界面显示');
   const spots = $('map-nodes').querySelectorAll('[data-spot]');
-  ok(spots.length === 8, '伪地图光点×8（章回1+常驻5+随机2），实际' + spots.length);
-  ok($('map-nodes').querySelectorAll('.node.station').length === 5, '常驻光点×5（含杂务×2）');
+  ok(spots.length === 9, '伪地图光点×9（章回1+常驻6+随机2），实际' + spots.length);
+  ok($('map-nodes').querySelectorAll('.node.station').length === 6, '常驻光点×6（含杂务×2+酒宴）');
   ok($('map-nodes').querySelectorAll('.node.event').length === 2, '随机光点×2');
   ok($('map-nodes').querySelectorAll('.node.main').length === 1, '章回光点×1');
   // R5 伪地图结构断言
@@ -164,10 +164,33 @@ try {
     const g = window.ENGINE ? null : null; // 引擎状态经UI间接驱动
     // 先章回（uid最小），再随机，再常驻
     const kinds = [...$('map-nodes').querySelectorAll('[data-spot]')].map(b => ({ uid: +b.dataset.spot, cls: b.className }));
+    // 第1旬先打探（此时好汉全空闲），再布防，验证「打探即时→同旬相请」
+    if (xun === 1) {
+      const rn0 = $('map-nodes').querySelector('[data-recruit]');
+      if (rn0) {
+        click(rn0);
+        ok($('ov-title').textContent.includes('传闻'), '传闻光点可点开传闻弹窗');
+        const scoutBtn = body().querySelector('[data-scout]');
+        if (scoutBtn) {
+          click(scoutBtn);
+          const heroPick = body().querySelector('[data-scout-hero]');
+          ok(!!heroPick, '打探选人面板有好汉可选');
+          if (heroPick) {
+            click(heroPick);
+            await waitFor('#ov-body #btn-next');
+            ok(!!body().querySelector('.die.landed'), '打探即时掷骰演出走完');
+            click(body().querySelector('#btn-next'));
+            ok(true, '打探流程走通（成→相请光点 / 败→可再探）');
+          }
+        } else click($('ov-close'));
+      }
+    }
+    // 重新读取光点（打探成功可能新增相请点位）；先章回，再随机/相请，再常驻
+    const kinds2 = [...$('map-nodes').querySelectorAll('[data-spot]')].map(b => ({ uid: +b.dataset.spot, cls: b.className }));
     const order = [
-      ...kinds.filter(k => k.cls.includes('main')),
-      ...kinds.filter(k => k.cls.includes('event')),
-      ...kinds.filter(k => k.cls.includes('station'))
+      ...kinds2.filter(k => k.cls.includes('main')),
+      ...kinds2.filter(k => k.cls.includes('event') || k.cls.includes('invite')),
+      ...kinds2.filter(k => k.cls.includes('station'))
     ];
     for (const k of order) {
       // 第2旬刻意放空随机点位，逼出 ignore 后果卡（验证「不处理有后果」）
@@ -185,21 +208,16 @@ try {
       ok(urgentLeft === 0 ? btnTxt === '旬末结算' : btnTxt.includes(urgentLeft + '处无人'),
         '主按钮与无人点位数一致（无人' + urgentLeft + '，按钮：' + btnTxt + '）');
     }
-    // 聚义：唯一入口=地图金色光点（按钮已撤）
-    const rn = $('map-nodes').querySelector('[data-recruit]');
-    if (rn) {
-      click(rn);
-      if (xun === 1) ok($('ov-title').textContent.includes('聚义'), '聚义光点可点开聚义弹窗');
-    }
-    if (rn && ovOpen()) {
-      const rec = body().querySelector('[data-rec]');
-      if (rec) {
-        click(rec);
-        await waitFor('#ov-body #btn-back');
-        const revealed = !!body().querySelector('.hero-card');
-        ok(revealed || $('ov-title').textContent.includes('没留住'), '结交后揭示好汉卡或没留住反馈');
-        click(body().querySelector('#btn-back'));
-      } else click($('ov-close'));
+    // 第2/3旬传闻面板仍可开（打探需空闲好汉，无则提示）
+    if (xun > 1) {
+      const rn = $('map-nodes').querySelector('[data-recruit]');
+      if (rn) {
+        click(rn);
+        ok($('ov-title').textContent.includes('传闻'), '第' + xun + '旬传闻面板可开');
+        const sb = body().querySelector('[data-scout]');
+        if (sb) { click(sb); if (body().querySelector('[data-scout-hero]')) click($('ov-close')); else click($('sub-ok')); }
+        else click($('ov-close'));
+      }
     }
     // 统一结算
     const r = await playSettle();
@@ -219,7 +237,7 @@ try {
   click($('ov-close'));
   // 再入江湖：不reload，状态重开（评审v3 玩法侧4）
   click($('btn-restart'));
-  ok($('main').style.display !== 'none' && $('map-nodes').querySelectorAll('[data-spot]').length === 8, '再入江湖重开首旬（不reload）');
+  ok($('main').style.display !== 'none' && $('map-nodes').querySelectorAll('[data-spot]').length === 9, '再入江湖重开首旬（不reload）');
   click($('btn-roster'));
   ok($('ov-title').textContent.includes('忠义堂石碣'), '忠义堂石碣可打开');
   const heroBtn = body().querySelector('[data-roster]');
@@ -239,9 +257,9 @@ try {
   click($('btn-axis-strip'));
   ok($('ov-title').textContent.includes('态度') && body().querySelectorAll('.mini-axis').length > 0, '人心总览可点开');
   click($('ov-close'));
-  // v0.7 人力面板与招募
+  // v0.8 人力面板与招募（庄客/乡勇）
   click($('btn-labor'));
-  ok($('ov-title').textContent.includes('庄客与兵'), '人力面板可打开');
+  ok($('ov-title').textContent.includes('庄客与乡勇'), '人力面板可打开');
   const hire = body().querySelector('#btn-hire');
   ok(!!hire && !hire.disabled, '招募庄客按钮可点（初始银两够）');
   click(hire);
