@@ -388,6 +388,14 @@ body {
 /* 派驻按钮内色块行 */
 .chip-row { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; margin-top: 3px; }
 .chip-row .chip { font-size: 11px; padding: 1px 5px; }
+/* 福佑角标：右上角小方签（与石碣座次签同位同形），不再占底部行高 */
+.fu-badge {
+  position: absolute; top: 0; right: 0; z-index: 1;
+  min-width: 20px; height: 20px; padding: 0 4px;
+  background: var(--jade); color: var(--paper);
+  font-size: 11px; font-weight: 700; line-height: 20px; text-align: center;
+  border-radius: 0 4px 0 6px;
+}
 .like-row { margin: 8px 0; }
 /* 蓝色chip（智谋喜恶等） */
 .chip.blue { color: #2f5d7c; background: #dde7ee; border-color: rgba(47,93,124,0.35); }
