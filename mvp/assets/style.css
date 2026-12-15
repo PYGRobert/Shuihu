@@ -362,6 +362,20 @@ body {
 .seal.green { background: var(--jade); }
 .seal.big { width: 64px; height: 64px; font-size: 34px; border-radius: 7px; }
 .hc-sub { color: var(--ink-soft); }
+/* 座次序号：右上角小方签 */
+.seat-no {
+  position: absolute; top: 0; right: 0; z-index: 1;
+  min-width: 20px; height: 20px; padding: 0 4px;
+  background: var(--ink); color: var(--paper);
+  font-size: 11px; font-weight: 700; line-height: 20px; text-align: center;
+  border-radius: 0 4px 0 6px;
+}
+.hero-card .seat-no { border-radius: 0 6px 0 6px; min-width: 24px; height: 24px; line-height: 24px; font-size: 13px; }
+/* 星号分色：天罡金 / 地煞蓝 / 寨主红 */
+.star { font-weight: 700; letter-spacing: 1px; }
+.star.tian { color: #8a6d1f; }
+.star.di { color: #2f5d7c; }
+.star.zhu { color: var(--seal); }
 /* 体力/驱使/粮：大数字图形块 */
 .stat-blocks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
 .sb { text-align: center; border: 1px solid var(--line); border-radius: 4px; padding: 7px 2px; background: var(--paper-deep); }
