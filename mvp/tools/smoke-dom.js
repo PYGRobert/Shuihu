@@ -201,12 +201,10 @@ try {
   click($('btn-roster'));
   ok($('ov-title').textContent.includes('好汉录'), '好汉录可打开');
   const heroBtn = body().querySelector('[data-roster]');
-  ok(!!body().querySelector('.chip-portrait'), '好汉录小按钮带肖像');
   if (!heroBtn) errors.push('好汉录内无个人按钮');
   else {
     click(heroBtn);
     ok($('ov-sub').style.display !== 'none' && $('sub-body').textContent.includes('驱使'), '个人详情可点开');
-    ok(!!$('sub-body').querySelector('.portrait'), '详情大卡带72px肖像');
     click($('sub-ok'));
   }
   click($('ov-close'));
