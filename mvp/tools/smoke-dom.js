@@ -205,6 +205,9 @@ try {
   else {
     click(heroBtn);
     ok($('ov-sub').style.display !== 'none' && $('sub-body').textContent.includes('驱使'), '个人详情可点开');
+    ok(!!$('sub-body').querySelector('.stat-blocks .pips'), '详情体力为图形圆点');
+    ok(!!$('sub-body').querySelector('.seal.big'), '详情印章为大号特征色');
+    ok(!$('sub-body').querySelector('.corner'), '角标已移除');
     click($('sub-ok'));
   }
   click($('ov-close'));
