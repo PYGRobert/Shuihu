@@ -61,8 +61,6 @@
     $('v-roster').textContent = g.roster.length;
     const busyN = E.busyHeroes(g).size;
     $('v-busy').innerHTML = busyN ? '<span class="chip ink">在外' + busyN + '</span>' : '';
-    const open = g.windows.filter(w => w.state === 'open').length;
-    $('v-recruit').innerHTML = open ? '<span class="red">' + open + '人来投</span>' : '暂无';
     renderMap();
     const undecided = g.spots.some(s => s.kind === 'main' && s.data.kind !== 'climax' && !s.resolved);
     const unattended = g.spots.filter(s => !s.resolved && !s.assigned.length &&
