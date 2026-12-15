@@ -380,8 +380,13 @@
     return '<span class="seal ' + (TAG_CLS[h.tag] || 'red') + (big ? ' big' : '') + '">' + h.name[0] + '</span>';
   }
   function seatLabel(h) {
-    if (!h.seat) return '寨主 · ' + h.tier;
+    if (!h.seat) return '寨主';
     return h.star + ' · 第' + h.seat + '位';
+  }
+  function seatNo(h) { return h.seat ? '<span class="seat-no">' + h.seat + '</span>' : ''; }
+  function starLabel(h) {
+    if (!h.seat) return '<small class="hc-sub star zhu">寨主</small>';
+    return '<small class="hc-sub star ' + (h.star[0] === '天' ? 'tian' : 'di') + '">' + h.star + '</small>';
   }
   /* 体力/驱使：图形化大数字块 */
   function statBlocks(h) {
@@ -406,9 +411,10 @@
     const h = g.heroes[id];
     const c = E.effectiveCost(g, id);
     const o = opts || {};
-    return '<div class="hero-card">' +
+    return '<div class="hero-card">' + seatNo(h) +
       '<div class="hc-head">' + seal(h, true) +
-      '<div><b class="hc-name">' + h.name + '</b><small class="hc-nick">' + h.nickname + ' · ' + seatLabel(h) + '</small></div></div>' +
+      '<div><b class="hc-name">' + h.name + '</b><small class="hc-nick">' + h.nickname + '</small>' +
+      starLabel(h) + '</div></div>' +
       (o.bio ? '<p class="story">' + h.bio + '</p>' : '') +
       attrGrid(h) +
       statBlocks(h) +
@@ -423,14 +429,14 @@
   }
   function showRoster() {
     const busy = E.busyHeroes(g);
-    openOv('好汉录 · 在寨' + g.roster.length + '人',
+    openOv('忠义堂石碣 · ' + g.roster.length + '位',
       '<div class="sum">你的位置：' + axisLabel(g.axis) + ' · ' + axisRead(g.axis) + ' · 在外' + busy.size + '人（一旬不可兼差）</div>' +
       '<div class="hero-row">' + g.roster.map(id => {
         const h = g.heroes[id];
         return '<button class="hero-chip" data-roster="' + id + '">' +
-          seal(h) + '<b>' + h.name + '</b>' +
-          '<small class="hc-sub">' + h.nickname + '</small>' +
-          '<small class="hc-sub">' + seatLabel(h) + (busy.has(id) ? ' · 在外' : '') + '</small></button>';
+          seatNo(h) + seal(h) + '<b>' + h.name + '</b>' +
+          '<small class="hc-sub">' + h.nickname + (busy.has(id) ? ' · 在外' : '') + '</small>' +
+          starLabel(h) + '</button>';
       }).join('') + '</div>');
     $('ov-body').querySelectorAll('[data-roster]').forEach(b => b.onclick = () => {
       const id = b.dataset.roster, h = g.heroes[id], c = E.effectiveCost(g, id);
