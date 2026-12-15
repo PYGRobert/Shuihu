@@ -204,11 +204,11 @@
         const elsewhere = busy.has(id) && !sp.assigned.includes(id);
         const isLead = prof && prof.leader === id;
         return '<button class="hero-chip' + (on ? ' on' : '') + (elsewhere ? ' dim' : '') + '" data-hero="' + id + '"' + (elsewhere ? ' disabled' : '') + '>' +
+          (h.attrs.yun >= 7 ? '<span class="fu-badge">福</span>' : '') +
           seal(h) + '<b>' + h.name + (on ? ' ✓' : '') + '</b>' +
           '<span class="chip-row"><span class="chip ink">' + ATTR()[ev.key || 'yong'] + h.attrs[ev.key || 'yong'] + '</span>' +
           '<span class="chip tag">耗' + c + '</span>' +
-          (isLead ? '<span class="chip gold">领队</span>' : '') +
-          (h.attrs.yun >= 7 ? '<span class="chip green">福</span>' : '') + '</span>' +
+          (isLead ? '<span class="chip gold">领队</span>' : '') + '</span>' +
           (elsewhere ? '<small>在外</small>' : '') + '</button>';
       }).join('') + '</div>' +
       (sel.length ? '<div class="sum">本单：威望占用 ' + cost + ' · 钱粮 ' + newGrain +
