@@ -72,69 +72,48 @@
       : unattended ? '旬末结算 · ' + unattended + '处无人' : '旬末结算';
     $('btn-action').disabled = undecided;
     $('btn-action').title = undecided ? '章回未决' : '';
+    wireMap();
   }
 
   const KIND_LABEL = { station: '常驻', event: '随机', main: '章回' };
   function renderMap() {
-    $('map-strip').innerHTML = g.spots.map(sp => {
+    $('map-nodes').innerHTML = g.spots.map(sp => {
       const isChoice = sp.kind === 'main' && sp.data.kind !== 'climax';
-      const names = sp.assigned.map(id => g.heroes[id].name).join('、');
       const urgent = !sp.resolved && !sp.assigned.length &&
         (sp.kind === 'event' || (sp.kind === 'main' && !isChoice));
-      let status;
-      if (sp.resolved && isChoice) status = '<span class="chip green">已决</span>';
-      else if (sp.assigned.length) status = '<span class="chip ink">' + names + '</span>';
-      else if (sp.kind === 'station') status = '<span class="chip tag">未派驻</span>';
-      else if (sp.kind === 'main') status = '<span class="chip red">待举事</span>';
-      else status = '<span class="chip tag">未处理</span>';
-      return '<button class="spot ' + sp.kind + (sp.resolved ? ' done' : '') + (urgent ? ' urgent' : '') + '" data-spot="' + sp.uid + '">' +
-        '<span class="spot-kind">' + KIND_LABEL[sp.kind] + '</span>' +
-        '<b class="spot-title">' + sp.data.title + '</b>' +
-        '<span class="spot-status">' + status + '</span>' +
-        (isChoice ? '' : '<small class="spot-meta">' + ATTR()[E.spotEv(g, sp).key || 'yong'] + ' · 门槛' + E.spotEv(g, sp).dc + '</small>') +
+      const pos = sp.data.pos || { x: 50, y: 50 };
+      return '<button class="node ' + sp.kind + (sp.resolved ? ' done' : '') + (urgent ? ' urgent' : '') +
+        '" data-spot="' + sp.uid + '" style="left:' + pos.x + '%;top:' + pos.y + '%" aria-label="' + sp.data.title + '">' +
+        '<span class="node-core"></span>' +
+        (sp.assigned.length ? '<span class="node-badge">' + sp.assigned.length + '</span>' : '') +
+        '<span class="node-name">' + sp.data.title + '</span>' +
         '</button>';
     }).join('');
-    $('map-strip').querySelectorAll('[data-spot]').forEach(b => b.onclick = () => openSpot(+b.dataset.spot));
-    renderDots();
+    $('map-nodes').querySelectorAll('[data-spot]').forEach(b => b.onclick = () => openSpot(+b.dataset.spot));
+    updateMapMode();
   }
 
-  /* 横滑指示点：当前视野中心对应的点位亮红，点按直达 */
-  let dotsWired = false;
-  function renderDots() {
-    const wrap = $('map-dots');
-    wrap.innerHTML = g.spots.map((sp, i) =>
-      '<button class="map-dot" data-dot="' + i + '" aria-label="' + sp.data.title + '"></button>').join('');
-    wrap.querySelectorAll('[data-dot]').forEach(d => d.onclick = () => scrollToSpot(+d.dataset.dot));
-    updateDots();
-    if (!dotsWired) {
-      dotsWired = true;
-      $('map-scroll').addEventListener('scroll', () => {
-        updateDots();
-        const sc = $('map-scroll');
-        sc.classList.toggle('at-end', sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 4);
-      }, { passive: true });
-    }
+  /* 宽画面（横屏/桌面）常显名牌，窄画面点开看细节 */
+  function updateMapMode() {
+    const m = $('pond-map');
+    m.classList.toggle('wide', m.clientWidth > m.clientHeight * 1.25);
   }
-  function scrollToSpot(i) {
-    const cards = $('map-strip').querySelectorAll('[data-spot]');
-    if (!cards[i]) return;
-    const sc = $('map-scroll'), left = Math.max(0, cards[i].offsetLeft - 4);
-    if (typeof sc.scrollTo === 'function') sc.scrollTo({ left, behavior: 'smooth' });
-    else sc.scrollLeft = left; // 旧环境降级：直接跳转
+  let mapWired = false;
+  function wireMap() {
+    if (mapWired) return; mapWired = true;
+    window.addEventListener('resize', updateMapMode, { passive: true });
+    $('btn-rotate').onclick = async () => {
+      try {
+        if (!document.fullscreenElement) {
+          await document.documentElement.requestFullscreen();
+          if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape').catch(() => {});
+        } else {
+          if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+          await document.exitFullscreen();
+        }
+      } catch (e) { /* iOS等不支持则静默 */ }
+    };
   }
-  function updateDots() {
-    const sc = $('map-scroll');
-    const cards = [...$('map-strip').querySelectorAll('[data-spot]')];
-    if (!cards.length) return;
-    const center = sc.scrollLeft + sc.clientWidth / 2;
-    let best = 0, bestD = Infinity;
-    cards.forEach((c, i) => {
-      const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - center);
-      if (d < bestD) { bestD = d; best = i; }
-    });
-    $('map-dots').querySelectorAll('[data-dot]').forEach((d, i) => d.classList.toggle('on', i === best));
-  }
-
   /* —— 弹窗基础 —— */
   function lockPage() { document.documentElement.classList.add('ov-lock'); }
   function unlockPage() {
@@ -257,10 +236,6 @@
       if (r.error) { renderAssign(); return; }
       buzz(15);
       closeOv(); render();
-      // 派驻节奏：成功后舆图自动滚到下一个待办点位，减少来回横滑
-      const nextIdx = g.spots.findIndex(s => !s.resolved && !s.assigned.length &&
-        !(s.kind === 'main' && s.data.kind !== 'climax'));
-      if (nextIdx >= 0) scrollToSpot(nextIdx);
     };
     const ub = $('btn-unassign'); if (ub) ub.onclick = () => { E.unassign(g, sp.uid); sel = []; renderAssign(); };
     $('btn-back').onclick = () => { closeOv(); render(); };
