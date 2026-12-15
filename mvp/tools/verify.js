@@ -90,60 +90,70 @@ console.log('\n—— 人力/乡勇用例（v0.8） ——');
   assert(g3.labor.men >= 3, '慕名而来：威望≥16开旬+3庄客（实际' + g3.labor.men + '）');
 }
 
-console.log('\n—— 传闻两段式用例（v0.8） ——');
+console.log('\n—— 传闻一站式用例（v0.8.1） ——');
 {
   const g = E.newGame(11);
   E.startXun(g);
-  assert(g.windows[0].state === 'open', '首旬传闻open（吴用）');
-  // 打探即时：白胜身手14对口特，dc7−4=3，高成功率；找成功种子
-  let scouted = false, scoutSeed = 0;
-  for (let seed = 1; seed < 60 && !scouted; seed++) {
+  const rumor = g.spots.find(s => s.kind === 'rumor');
+  assert(!!rumor && rumor.data.hero === 'wuyong' && g.windows[0].state === 'open', '传闻作常驻点位挂图（吴用，open）');
+  assert(g.spots.filter(s => s.kind === 'rumor').length === 1, '每旬一个传闻常驻点位');
+  // 一站式：派晁盖（探身12）+白胜（探身14领队），探+请两道；找双成种子
+  let joined = false, joinSeed = 0;
+  for (let seed = 1; seed < 120 && !joined; seed++) {
     const gg = E.newGame(seed);
     E.startXun(gg);
-    const r = E.scout(gg, 0, 'baisheng');
-    if (r.ok && r.win && gg.windows[0].state === 'scouted') { scouted = true; scoutSeed = seed; }
+    const ru = gg.spots.find(s => s.kind === 'rumor');
+    if (E.assign(gg, ru.uid, ['chaogai', 'baisheng']).error) continue;
+    E.resolveMain(gg, gg.spots.find(s => s.kind === 'main').uid, 0);
+    const r = E.settleXun(gg);
+    const rr = r.results.find(x => x.type === 'rumor');
+    if (rr && rr.win && gg.roster.includes('wuyong') && gg.windows[0].state === 'joined') { joined = true; joinSeed = seed; }
   }
-  assert(scouted, '打探即时结算成功→scouted（种子' + scoutSeed + '）');
-  const gs = E.newGame(scoutSeed);
-  E.startXun(gs);
-  E.scout(gs, 0, 'baisheng');
-  assert(gs.scoutUsed.includes('baisheng') && E.busyHeroes(gs).has('baisheng'), '打探者本旬在外占威望');
-  // 相请点位出现（startXun重建）
-  E.startXun(gs);
-  const inv = gs.spots.find(s => s.kind === 'invite');
-  assert(!!inv && inv.data.hero === 'wuyong', 'scouted后挂相请点位（吴用）');
-  // 同脾气门槛：吴用anchor0，李逵anchor−80不可请（|−80−0|>30）；晁盖−40也>30；白胜0可请
-  // 先确保李逵入伙用于拒派测试
-  gs.heroes.likui = JSON.parse(JSON.stringify(D.HEROES.likui)); gs.roster.push('likui');
-  const bad = E.validateAssign(gs, inv, ['likui']);
-  assert(bad && bad.includes('话不投机'), '不同脾气拒派（李逵−80 vs 吴用0）');
-  const good = E.assign(gs, inv.uid, ['baisheng']);
-  assert(good.ok && good.grain === 0, '同脾气可请（白胜0）且不扣银');
-  // 相请旬末结算入伙
-  E.resolveMain(gs, gs.spots.find(s => s.kind === 'main').uid, 0);
-  let joined = false;
-  for (let t = 0; t < 1 && !joined; t++) {
-    const r = E.settleXun(gs);
-    const ir = r.results.find(x => x.spot.kind === 'invite');
-    if (ir && ir.win && gs.roster.includes('wuyong')) joined = true;
+  assert(joined, '一站式探请双成→入伙不扣银（种子' + joinSeed + '）');
+  // 探成请败：身份揭出scouted持久，下旬只请；找种子
+  let scoutedFail = false, sfSeed = 0;
+  for (let seed = 1; seed < 200 && !scoutedFail; seed++) {
+    const gg = E.newGame(seed);
+    E.startXun(gg);
+    const ru = gg.spots.find(s => s.kind === 'rumor');
+    if (E.assign(gg, ru.uid, ['baisheng']).error) continue; // 白胜探身14高成，运12请易败
+    E.resolveMain(gg, gg.spots.find(s => s.kind === 'main').uid, 0);
+    const r = E.settleXun(gg);
+    const rr = r.results.find(x => x.type === 'rumor');
+    if (rr && !rr.win && rr.rumor.scout && rr.rumor.scout.win && gg.windows[0].state === 'scouted') { scoutedFail = true; sfSeed = seed; }
   }
-  // 用多种子确保相请成功路径
-  if (!joined) {
-    for (let seed = 1; seed < 80 && !joined; seed++) {
-      const gg = E.newGame(seed);
-      E.startXun(gg);
-      const sr = E.scout(gg, 0, 'baisheng');
-      if (!sr.win) continue;
-      E.startXun(gg);
-      const iv = gg.spots.find(s => s.kind === 'invite');
-      if (!iv || E.assign(gg, iv.uid, ['baisheng']).error) continue;
-      E.resolveMain(gg, gg.spots.find(s => s.kind === 'main').uid, 0);
-      const r = E.settleXun(gg);
-      const ir = r.results.find(x => x.spot.kind === 'invite');
-      if (ir && ir.win && gg.roster.includes('wuyong')) joined = true;
-    }
+  assert(scoutedFail, '探成请败→scouted持久（种子' + sfSeed + '）');
+  if (scoutedFail) {
+    const gg = E.newGame(sfSeed);
+    E.startXun(gg);
+    const ru = gg.spots.find(s => s.kind === 'rumor');
+    E.assign(gg, ru.uid, ['baisheng']);
+    E.resolveMain(gg, gg.spots.find(s => s.kind === 'main').uid, 0);
+    E.settleXun(gg); // 探成请败
+    E.startXun(gg); // 下旬
+    const ru2 = gg.spots.find(s => s.kind === 'rumor');
+    assert(!!ru2 && ru2.data.scouted && gg.windows[0].state === 'scouted', '过旬不散：下旬传闻仍在且已探明');
+    const rp = E.rumorProfile(gg, gg.windows[0], ['chaogai']);
+    assert(rp.needScout === false, '已探明下旬只请（needScout=false）');
   }
-  assert(joined, '相请旬末结算成功→入伙（不扣银）');
+  // 同脾气软门槛：李逵（anchor−80）请吴用（0）→请DC+4，不拒派
+  const g2 = E.newGame(11);
+  E.startXun(g2);
+  g2.prestige = 40; // 抬高威望，排除预算干扰，单测软门槛
+  g2.heroes.likui = JSON.parse(JSON.stringify(D.HEROES.likui)); g2.roster.push('likui');
+  const ru2 = g2.spots.find(s => s.kind === 'rumor');
+  const okAssign = E.assign(g2, ru2.uid, ['likui']);
+  assert(okAssign.ok, '脾气不合仍可派（软门槛不拒派）');
+  const rp2 = E.rumorProfile(g2, g2.windows[0], ['likui']);
+  assert(rp2.mismatch && rp2.inviteDc === D.CFG.inviteDc + D.CFG.inviteMismatchPenalty, '脾气不合请DC+4（' + rp2.inviteDc + '）');
+  // 过月才散：月末未成传闻过期
+  const g3 = E.newGame(31);
+  g3.xun = 3;
+  E.startXun(g3);
+  const ms3 = g3.spots.find(s => s.kind === 'main');
+  if (ms3 && ms3.data.kind === 'climax') E.assign(g3, ms3.uid, ['chaogai', 'liutang', 'baisheng']);
+  E.settleXun(g3); // 月末，传闻无人处理
+  assert(g3.windows[0].state === 'left', '过月才散：月末未成传闻过期（left）');
 }
 
 console.log('\n—— 酒宴/人心/出走用例（v0.8） ——');
@@ -246,7 +256,7 @@ function playSeed(seed, strategy) {
       E.resolveMain(g, ms.uid, strategy === 'green' ? 0 : ms.data.choice.length - 1);
     }
     const order = strategy === 'green'
-      ? g.spots.filter(s => !s.resolved && (s.kind === 'main' || s.kind === 'event' || s.data.id === 'drill'))
+      ? g.spots.filter(s => !s.resolved && (s.kind === 'main' || s.kind === 'event' || s.kind === 'rumor' || s.data.id === 'drill'))
       : g.spots.filter(s => !s.resolved && (s.data.id === 'guanfu' || s.data.id === 'farm' || s.kind === 'main'));
     for (const sp of order) {
       const ev = E.spotEv(g, sp);
@@ -260,18 +270,9 @@ function playSeed(seed, strategy) {
       }
       if (ids.length) E.assign(g, sp.uid, ids);
     }
-    // 传闻：打探+相请（green策略积极请人）
-    if (strategy === 'green') {
-      g.windows.forEach((w, i) => {
-        if (w.state === 'open') {
-          const free = E.freeHeroes(g);
-          if (free.length) E.scout(g, i, free.includes('baisheng') ? 'baisheng' : free[0]);
-        }
-      });
-    }
     const r = E.settleXun(g);
     assert(!r.error, '第' + x + '旬统一结算（' + (r.results ? r.results.length : 0) + '条结果）');
-    // 相请入伙（settleXun已处理invite）
+    // 传闻一站式入伙（settleXun已处理rumor）
     g.windows.forEach(w => { if (w.state === 'joined') console.log('    聚义[' + D.HEROES[w.hero].name + ']：入伙'); });
     assert(Number.isFinite(g.grain), '银两未NaN：' + g.grain);
     if (r.ending) {

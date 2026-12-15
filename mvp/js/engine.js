@@ -1,7 +1,7 @@
 /* 梁山客星 MVP · 引擎层（纯逻辑，无DOM依赖，node可加载）
  * R3：布防制——一旬=一个并行布防阶段。
- * v0.8：人力/乡勇分离（庄客干杂务+1，乡勇跟打斗+2，10庄客训1乡勇）；
- *   传闻两段式（打探即时scout / 相请旬末invite，不花银，同脾气门槛）；
+ * v0.8.1：传闻一站式常驻——一次派驻两道检定（探shen→请yun），探成请败持久可再派，过月才散；
+ *   同脾气软门槛（请者脾气不合→请DC+4）。人力/乡勇分离（庄客干杂务+1，乡勇跟打斗+2，10庄客训1乡勇）；
  *   好感月度漂移（按态度距离）+离心提示事件+月末≤0出走；共赏酒宴noRoll全员+6。
  *   威望=同时在外容量；银两用于点位开销·日常用度·酒宴（好汉派人免扣）。
  */
@@ -26,7 +26,6 @@
       grain: CFG.startGrain, axis: CFG.startAxis,
       heroes, roster: ['chaogai', 'liutang', 'baisheng'],
       labor: { men: 0, braves: 0 }, // v0.8人力池：庄客/乡勇，不占威望
-      scoutUsed: [],   // 本旬已打探占用威望的好汉
       alienTarget: null,
       windows: WINDOWS.map(w => ({ ...w, state: 'pending', cooldownUntil: 0 })),
       spots: [],
@@ -69,7 +68,7 @@
   }
   function budgetLeft(g) { return g.prestige - g.prestigeUsed; }
   function busyHeroes(g) {
-    const s = new Set(g.scoutUsed);
+    const s = new Set();
     g.spots.forEach(sp => sp.assigned.forEach(id => s.add(id)));
     return s;
   }
@@ -137,6 +136,30 @@
     return { win, prof, d1, t1, d2, t2, rerolled };
   }
 
+  /* —— 传闻一站式检定（v0.8.1）：探（shen领队）→请（yun领队），两道独立骰 —— */
+  function rumorProfile(g, w, ids) {
+    const h = HEROES[w.hero];
+    const heroIds = ids.filter(id => !isLabor(id));
+    const scoutEv = { key: 'shen', dc: CFG.scoutDc, tags: CFG.scoutTags };
+    const mismatch = heroIds.some(id => Math.abs(g.heroes[id].anchor - h.anchor) > CFG.inviteAxisDist);
+    const inviteEv = { key: 'yun', dc: CFG.inviteDc + (mismatch ? CFG.inviteMismatchPenalty : 0), tags: [h.tag] };
+    const scoutProf = diceProfile(g, scoutEv, ids);
+    const inviteProf = diceProfile(g, inviteEv, ids);
+    return { scoutProf, inviteProf, mismatch, hero: w.hero,
+      needScout: w.state !== 'scouted', inviteDc: inviteEv.dc };
+  }
+  function rollRumor(g, w, ids) {
+    const rp = rumorProfile(g, w, ids);
+    const heroIds = ids.filter(id => !isLabor(id));
+    const scout = rp.needScout ? rollDice(g, { key: 'shen', dc: CFG.scoutDc, tags: CFG.scoutTags }, ids) : null;
+    let invite = null;
+    if (!rp.needScout || scout.win) {
+      invite = rollDice(g, { key: 'yun', dc: rp.inviteDc, tags: [HEROES[w.hero].tag] }, ids);
+    }
+    const win = !rp.needScout ? (invite && invite.win) : (scout.win && invite && invite.win);
+    return { win, scout, invite, rp, mismatch: rp.mismatch, needScout: rp.needScout };
+  }
+
   /* —— 好感 —— */
   function favorAccount(g, ev, ids) {
     const acc = [];
@@ -177,7 +200,7 @@
 
   /* —— 开旬：挂点位 —— */
   function startXun(g) {
-    g.prestigeUsed = 0; g.scoutUsed = [];
+    g.prestigeUsed = 0;
     g.prestige = Math.max(CFG.prestigeFloor, g.prestige + (g.xun > 1 ? CFG.prestigeRecover : 0));
     g.roster.forEach(id => { const h = g.heroes[id]; h.stamina = Math.min(h.maxStamina, h.stamina + 1); });
     // 慕名而来（v0.8人力来源加大）：威望≥门槛，每旬自动来投庄客
@@ -185,11 +208,7 @@
       addLabor(g, CFG.fameMen, 0);
       pushLog(g, '【慕名】庄上威名远播，' + CFG.fameMen + '名好汉慕名来投，做了庄客。');
     }
-    // 传闻过期：open本旬不打探即走；scouted持久保留
-    g.windows.forEach(w => {
-      if (w.state === 'open') { w.state = 'left'; w.cooldownUntil = g.xun + CFG.windowCooldown;
-        pushLog(g, '【传闻】那桩传闻等了一旬，无人打探，渐渐散了。日后再有消息。'); }
-    });
+    // 传闻过旬不散（v0.8.1）：open/scouted 持久保留，仅月末过期（见 settleXun）；每旬至多新开一个
     const next = g.windows.slice().sort((a, b) => a.order - b.order)
       .find(w => w.state === 'pending' || (w.state === 'left' && g.xun >= w.cooldownUntil));
     if (next) next.state = 'open';
@@ -211,10 +230,10 @@
       const data = { ...ALIEN_EVENT, text: g.heroes[low].name + '近来闷闷不乐，席间也不言语，怕是与你生了嫌隙。去人说和说和，莫冷了人心。' };
       g.spots.push({ uid: uid++, kind: 'event', data, assigned: [], resolved: false, alien: true, costPaid: 0 });
     }
-    // 相请点位：已打探的传闻，挂金色invite光点，旬末结算
+    // 传闻常驻点位（v0.8.1一站式）：open未探明 / scouted已探明只请，金色光点挂庄门
     g.windows.forEach((w, wi) => {
-      if (w.state !== 'scouted') return;
-      g.spots.push({ uid: uid++, kind: 'invite', winIdx: wi, assigned: [], resolved: false, costPaid: 0, data: inviteSpotData(w) });
+      if (w.state !== 'open' && w.state !== 'scouted') return;
+      g.spots.push({ uid: uid++, kind: 'rumor', winIdx: wi, assigned: [], resolved: false, costPaid: 0, data: rumorSpotData(w) });
     });
     g.phase = 'plan';
     return g.spots;
@@ -227,14 +246,19 @@
   }
   function spotEv(g, sp) { return sp.kind === 'main' ? climaxPlan(g, sp.data) : sp.data; }
 
-  /* 相请点位数据（scouted后即时挂图，旬末结算） */
-  function inviteSpotData(w) {
+  /* 传闻点位数据（v0.8.1一站式常驻，open未探明/scouted已探明） */
+  function rumorSpotData(w) {
     const h = HEROES[w.hero];
-    return { id: 'invite_' + w.hero, title: '相请·' + h.nickname, kind: '相请', pos: { x: 66, y: 49 },
-      key: 'yun', dc: CFG.inviteDc, tags: [h.tag], max: 1, labor: 0, braves: 0, cost: 0,
-      hero: w.hero, anchor: h.anchor, referrer: w.referrer, favorKind: 'scheme',
-      text: '已探明来路：' + h.name + '（' + h.nickname + '）。派个与他同脾气的好汉去相请，话投机才肯上山。',
-      note: '同脾气：态度相去≤' + CFG.inviteAxisDist + '。' + (w.referrer ? '需' + HEROES[w.referrer].name + '引荐。' : '') };
+    const scouted = w.state === 'scouted';
+    return { id: 'rumor_' + w.hero, title: scouted ? '相请·' + h.nickname : '江湖传闻', kind: '传闻',
+      pos: { x: 66, y: 49 }, key: 'shen', dc: CFG.scoutDc, tags: CFG.scoutTags, max: 2, labor: 0, braves: 0, cost: 0,
+      hero: w.hero, anchor: h.anchor, referrer: w.referrer, rumor: true, scouted,
+      text: scouted
+        ? '已探明来路：' + h.name + '（' + h.nickname + '）。再派个好汉去相请，话投机才肯上山。'
+        : w.text,
+      note: scouted
+        ? '只请一道骰（运势DC' + CFG.inviteDc + '）。' + (w.referrer ? '需' + HEROES[w.referrer].name + '引荐。' : '')
+        : '一次派驻，先探（身手）后请（运势）。探明身份后若请不成，下旬可再派。过月才散。' + (w.referrer ? '需' + HEROES[w.referrer].name + '引荐。' : '') };
   }
 
   /* —— 章回抉择（不占派遣） —— */
@@ -268,12 +292,10 @@
     if (menN > (sp.data.labor || 0)) return '此点位用不上这许多庄客';
     if (braveN > (sp.data.braves || 0)) return '此点位用不上这许多乡勇';
     if (menN + braveN > laborPool(g)) return '人手不足';
-    // 相请：同脾气门槛（看派出者自身锚）+ 引荐
-    if (sp.kind === 'invite') {
+    // 传闻一站式：引荐为硬门槛；同脾气为软门槛（请DC+4，不拒派）；只收好汉
+    if (sp.kind === 'rumor') {
+      if (laborArr.length) return '传闻探请只收好汉，庄客乡勇顶不上';
       if (sp.data.referrer && !g.roster.includes(sp.data.referrer)) return '无人引荐（需' + HEROES[sp.data.referrer].name + '）';
-      for (const id of heroIds) {
-        if (Math.abs(g.heroes[id].anchor - sp.data.anchor) > CFG.inviteAxisDist) return '话不投机（需与' + HEROES[sp.data.hero].name + '同脾气之人去请）';
-      }
     }
     let cost = 0;
     for (const id of heroIds) {
@@ -311,32 +333,6 @@
     g.grain += refund; sp.costPaid = 0;
     sp.assigned = [];
     return { ok: true, refund };
-  }
-
-  /* —— 打探（即时结算，v0.8）：选1空闲好汉，当场掷骰揭身份 —— */
-  function scout(g, winIdx, heroId) {
-    const w = g.windows[winIdx];
-    if (!w || w.state !== 'open') return { error: '此传闻已散或已打探' };
-    if (!g.roster.includes(heroId)) return { error: '此人尚未入伙' };
-    if (busyHeroes(g).has(heroId)) return { error: g.heroes[heroId].name + '已派驻他处' };
-    const cost = effectiveCost(g, heroId);
-    if (g.prestigeUsed + cost > g.prestige) return { error: '威望不足' };
-    const ev = { key: 'shen', dc: CFG.scoutDc, tags: CFG.scoutTags, favorKind: 'spy' };
-    const roll = rollDice(g, ev, [heroId]);
-    g.prestigeUsed += cost; g.scoutUsed.push(heroId);
-    g.heroes[heroId].stamina = Math.max(0, g.heroes[heroId].stamina - 1);
-    applyFavor(g, favorAccount(g, ev, [heroId]));
-    const h = HEROES[w.hero];
-    if (roll.win) {
-      w.state = 'scouted';
-      // 即时挂相请点位（同旬可请，旬末结算）
-      const uid = g.spots.reduce((m, s) => Math.max(m, s.uid), -1) + 1;
-      g.spots.push({ uid, kind: 'invite', winIdx, assigned: [], resolved: false, costPaid: 0, data: inviteSpotData(w) });
-      pushLog(g, '【打探】' + g.heroes[heroId].name + '探明了来路：' + h.name + '（' + h.nickname + '）。可派同脾气之人去请。');
-    } else {
-      pushLog(g, '【打探】' + g.heroes[heroId].name + '没探出虚实，那传闻仍是个谜。本旬可换人再探。');
-    }
-    return { ok: true, win: roll.win, roll, hero: w.hero, name: h.name, nickname: h.nickname };
   }
 
   /* 不见来人：open/scouted 均可放弃 */
@@ -395,10 +391,33 @@
           results.push({ spot: sp, type: 'miss', text: '黄泥冈无人举事，生辰纲从眼皮底下过去了。江湖上传为笑谈。' });
           pushLog(g, '【黄泥冈】无人举事，错过生辰纲。');
         }
-        // 常驻/相请无人：无产出（相请无人=本旬不请，scouted保留）
+        // 常驻/传闻无人：无产出（传闻过旬不散，scouted/open保留至月末）
         continue;
       }
       const ids = sp.assigned;
+      // 传闻一站式（v0.8.1）：探→请两道检定，探成请败持久可再派
+      if (sp.kind === 'rumor') {
+        const w = g.windows[sp.winIdx];
+        const rr = rollRumor(g, w, ids);
+        const h = HEROES[w.hero];
+        const acc = favorAccount(g, { key: 'shen', favorKind: 'spy' }, ids);
+        applyFavor(g, acc);
+        ids.forEach(id => { if (!isLabor(id)) g.heroes[id].stamina = Math.max(0, g.heroes[id].stamina - 1); });
+        let text, scoutedNow = false;
+        if (rr.needScout && rr.scout && rr.scout.win) { w.state = 'scouted'; scoutedNow = true; }
+        if (rr.win) {
+          joinHero(g, w.hero); w.state = 'joined';
+          text = h.name + '慨然上山，入伙聚义！';
+        } else if (rr.needScout && (!rr.scout || !rr.scout.win)) {
+          text = '没探出虚实，那传闻仍是个谜。过月才散，下旬可再派人探。';
+        } else {
+          text = '探明了来路，却话不投机，' + h.name + '婉拒了。身份已揭，下旬可再派同脾气之人去请。';
+        }
+        results.push({ spot: sp, type: 'rumor', win: rr.win, rumor: rr, acc, text, scoutedNow,
+          delta: {}, hero: w.hero });
+        pushLog(g, '【传闻】' + ids.map(i => unitName(g, i)).join('、') + '：' + text);
+        sp.resolved = true; continue;
+      }
       // 酒宴：花银即成，不掷骰，全员好感+6（银在派驻时已扣）
       if (sp.data.noRoll) {
         g.roster.forEach(id => bumpFavor(g, id, CFG.feastFavor));
@@ -415,11 +434,7 @@
       ids.forEach(id => { if (!isLabor(id)) g.heroes[id].stamina = Math.max(0, g.heroes[id].stamina - 1); });
       const before = { grain: g.grain, prestige: g.prestige, axis: g.axis };
       let text, chain = null;
-      if (sp.kind === 'invite') {
-        const w = g.windows[sp.winIdx];
-        if (win) { joinHero(g, sp.data.hero); w.state = 'joined'; text = HEROES[sp.data.hero].name + '慨然上山，入伙聚义！'; }
-        else { w.state = 'left'; w.cooldownUntil = g.xun + CFG.windowCooldown; text = '话不投机，' + HEROES[sp.data.hero].name + '婉拒了。日后再有消息。'; }
-      } else if (sp.kind === 'station') {
+      if (sp.kind === 'station') {
         const out = win ? sp.data.win : sp.data.lose;
         let grainOut = out.grain || 0;
         if (sp.data.id === 'farm' && ids.includes('wuyong') && grainOut > 0) grainOut = Math.round(grainOut * (1 + CFG.wuyongFarmBonus));
@@ -473,6 +488,13 @@
         pushLog(g, '【断粮】供养不继，好汉们饿着肚子，人心浮动。');
       } else { g.grain -= upkeep; report.upkeep = upkeep; }
       report.favChanges = drift(g);
+      // 传闻过月才散（v0.8.1）：月末未成（open/scouted）的传闻过期
+      g.windows.forEach(w => {
+        if (w.state === 'open' || w.state === 'scouted') {
+          w.state = 'left'; w.cooldownUntil = g.xun + CFG.windowCooldown;
+          pushLog(g, '【传闻】月余过去，那桩传闻无人促成，渐渐散了。');
+        }
+      });
       // 出走：月末好感≤0
       const gone = g.roster.filter(id => g.heroes[id].favor <= 0);
       gone.forEach(id => {
@@ -495,9 +517,9 @@
   }
 
   const API = { newGame, startXun, spotById, spotEv, climaxPlan, resolveMain, assign, unassign, validateAssign,
-    settleXun, scout, passRecruit, recruitLabor, joinHero, successCalc, diceProfile, rollDice, effectiveCost, budgetLeft,
-    busyHeroes, freeHeroes, favorAccount, makeRng, laborIds, isLabor, isBrave, laborPool, addLabor, trainBrave,
-    unitName, unitAttr, spotCost, bumpFavor };
+    settleXun, passRecruit, recruitLabor, joinHero, successCalc, diceProfile, rollDice, rumorProfile, rollRumor,
+    effectiveCost, budgetLeft, busyHeroes, freeHeroes, favorAccount, makeRng, laborIds, isLabor, isBrave, laborPool,
+    addLabor, trainBrave, unitName, unitAttr, spotCost, bumpFavor };
   if (typeof module !== 'undefined') module.exports = API;
   root.ENGINE = API;
 })(typeof window !== 'undefined' ? window : globalThis);
