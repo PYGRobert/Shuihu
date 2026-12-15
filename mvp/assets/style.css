@@ -133,7 +133,7 @@ body {
 }
 .map-art {
   position: absolute; inset: 0;
-  background: url("map-v.jpg") center / cover no-repeat;
+  background: url("map-v.jpg?v=7") center / cover no-repeat;
 }
 /* 轻微的纸色统一罩，压住图片与UI的色差 */
 .pond-map::after {
