@@ -213,10 +213,6 @@ try {
   click($('btn-axis-strip'));
   ok($('ov-title').textContent.includes('态度') && body().querySelectorAll('.mini-axis').length > 0, '人心总览可点开');
   click($('ov-close'));
-  // 庄务日志
-  click($('btn-log'));
-  ok($('ov-title').textContent.includes('日志') && body().querySelectorAll('.log-line').length > 0, '庄务日志有记录');
-  click($('ov-close'));
 } catch (e) { errors.push('流程异常: ' + e.message + '\n' + e.stack); }
 
 if (errors.length) { console.error('\n✘ 错误：\n' + errors.join('\n')); process.exit(1); }

@@ -441,9 +441,6 @@
     else doSettle();
   };
   $('btn-roster').onclick = () => showRoster();
-  $('btn-log').onclick = () => {
-    openOv('庄务日志', g.log.length ? g.log.map(l => '<p class="log-line"><small>旬' + l.xun + '</small> ' + l.text + '</p>').join('') : '<p class="story">尚无记事。</p>');
-  };
   $('btn-axis-strip').onclick = () => {
     openOv('态度 · 绿林与官府',
       '<div class="sum">你的位置：' + axisLabel(g.axis) + ' · ' + axisRead(g.axis) + '<br>红侧绿林，绿侧官府，中点为界。好汉各有定见（○），你（●）靠近谁，谁便归心。</div>' +
