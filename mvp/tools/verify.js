@@ -1,5 +1,6 @@
-/* MVP 引擎级验证（R3布防制）：开始→章回抉择→多点位派驻→旬末统一结算→结局
+/* MVP 引擎级验证（R3布防制 · v0.8）：开始→章回抉择→多点位派驻→旬末统一结算→结局
  * 核心断言：一旬不可兼差 / 威望=同时在外容量 / 随机点位不处理有后果 / 常驻稳定产出
+ * v0.8新增：乡勇训练10:1 / 传闻打探即时·相请旬末·同脾气 / 酒宴免掷全员+6 / 月度漂移 / 出走 / 离心事件
  */
 'use strict';
 const E = require('../js/engine.js');
@@ -16,35 +17,174 @@ console.log('—— 布防边界用例 ——');
   E.startXun(g);
   const farm = g.spots.find(s => s.data.id === 'farm');
   const drill = g.spots.find(s => s.data.id === 'drill');
+  const feast = g.spots.find(s => s.data.id === 'feast');
   const ev = g.spots.find(s => s.kind === 'event');
-  assert(g.spots.filter(s => s.kind === 'station').length === 5, '常驻点位×5每旬都在（含杂务×2）');
-  assert(g.spots.filter(s => s.data.manpowerOnly).length === 2, '杂务点位×2（人力吞吐刹车）');
-  assert(g.spots.filter(s => s.kind === 'event').length === 2, '随机点位×2');
+  assert(g.spots.filter(s => s.kind === 'station').length === 6, '常驻点位×6每旬都在（含杂务×2+酒宴）');
+  assert(g.spots.filter(s => s.data.manpowerOnly).length === 2, '杂务点位×2');
+  assert(g.spots.filter(s => s.kind === 'event' && !s.alien).length === 2, '随机点位×2');
+  assert(!!feast && feast.data.noRoll, '共赏酒宴常驻（noRoll）');
   assert(g.spots.some(s => s.kind === 'main'), '章回点位在图上');
   assert(E.assign(g, farm.uid, []).error, '空派拒绝');
   assert(E.assign(g, farm.uid, ['wuyong']).error, '未入伙者不可派');
   const r1 = E.assign(g, farm.uid, ['liutang']);
-  assert(r1.ok, '刘唐派驻庄务（v0.7派人免扣银）');
-  assert(r1.grain === 0, '好汉派驻不扣银（farm开销0）');
+  assert(r1.ok && r1.grain === 0, '刘唐派驻庄务（派人免扣银）');
   const dup = E.assign(g, drill.uid, ['liutang']);
   assert(dup.error && dup.error.includes('兼差'), '一旬不可兼差：刘唐已被占用');
   const r2 = E.assign(g, drill.uid, ['baisheng']);
   assert(r2.ok, '白胜派驻操练（并行第二点位）');
-  // 威望容量：刘唐farm3+白胜drill4=7，晁盖折后9再派需16>12应超
   const over = E.assign(g, ev.uid, ['chaogai']);
   assert(over.error && over.error.includes('威望'), '威望=同时在外容量：第三人超限拒派（' + over.error + '）');
   const un = E.unassign(g, farm.uid);
   assert(un.ok && un.refund === 0, '撤回无开销可退（farm免银）');
-  // 打点官府有25银开销：扣与退
   const gf = g.spots.find(s => s.data.id === 'guanfu');
   const gBefore = g.grain;
   const rg = E.assign(g, gf.uid, ['chaogai']);
   assert(rg.ok && g.grain === gBefore - 25, '点位开销即扣（打点官府−25）');
   const ung = E.unassign(g, gf.uid);
   assert(ung.ok && ung.refund === 25 && g.grain === gBefore, '撤回退点位开销（+25）');
-  E.unassign(g, drill.uid); // 晁盖也撤回，腾出容量
+  // 酒宴动态开销=8×在寨人数，扣与退
+  const fBefore = g.grain;
+  const rf = E.assign(g, feast.uid, ['chaogai']);
+  assert(rf.ok && g.grain === fBefore - 8 * g.roster.length, '酒宴动态开销即扣（8×人数=' + (8 * g.roster.length) + '）');
+  const unf = E.unassign(g, feast.uid);
+  assert(unf.ok && unf.refund === 8 * g.roster.length && g.grain === fBefore, '酒宴撤回退开销');
+  E.unassign(g, drill.uid);
   const r3 = E.assign(g, ev.uid, ['liutang', 'baisheng']);
   assert(r3.ok, '撤回后刘唐可改派他处');
+}
+
+console.log('\n—— 人力/乡勇用例（v0.8） ——');
+{
+  const g = E.newGame(3);
+  E.startXun(g);
+  E.addLabor(g, 10, 0);
+  assert(g.labor.men === 10 && g.labor.braves === 0, '收编10庄客');
+  const drill = g.spots.find(s => s.data.id === 'drill');
+  // 强制操练成功：派晁盖+刘唐（勇14领队d14+助手3，dc8−4=4，高成功率）；用种子多试
+  let trained = false;
+  for (let seed = 1; seed < 40 && !trained; seed++) {
+    const gg = E.newGame(seed);
+    E.startXun(gg);
+    E.addLabor(gg, 10, 0);
+    const dr = gg.spots.find(s => s.data.id === 'drill');
+    E.resolveMain(gg, gg.spots.find(s => s.kind === 'main').uid, 0);
+    E.assign(gg, dr.uid, ['chaogai', 'liutang']);
+    const r = E.settleXun(gg);
+    const drRes = r.results.find(x => x.spot.data.id === 'drill');
+    if (drRes && drRes.win && gg.labor.braves === 1 && gg.labor.men === 0) trained = true;
+  }
+  assert(trained, '操练成功且庄客≥10 → 10庄客训成1乡勇');
+  // 乡勇助手+2（勇武），庄客不可进勇武点位
+  const g2 = E.newGame(5);
+  E.startXun(g2);
+  E.addLabor(g2, 0, 2);
+  const robLike = g2.spots.find(s => s.kind === 'event' && s.data.key === 'yong') || { data: { key: 'yong', dc: 10, tags: ['勇'], braves: 2 } };
+  const prof = E.diceProfile(g2, { key: 'yong', dc: 10, tags: ['勇'], braves: 2 }, ['liutang', 'L0', 'L1']);
+  assert(prof.braveAssist === 4, '乡勇×2助手+4（+2/张）');
+  const menProf = E.diceProfile(g2, { key: 'zhi', dc: 8, tags: [], labor: 3 }, ['baisheng', 'L0']);
+  assert(menProf.braveAssist === 0, '乡勇不进非勇武点位（braveAssist=0）');
+  // 慕名而来：威望≥16每旬+3庄客
+  const g3 = E.newGame(8);
+  g3.prestige = 16;
+  E.startXun(g3);
+  assert(g3.labor.men >= 3, '慕名而来：威望≥16开旬+3庄客（实际' + g3.labor.men + '）');
+}
+
+console.log('\n—— 传闻两段式用例（v0.8） ——');
+{
+  const g = E.newGame(11);
+  E.startXun(g);
+  assert(g.windows[0].state === 'open', '首旬传闻open（吴用）');
+  // 打探即时：白胜身手14对口特，dc7−4=3，高成功率；找成功种子
+  let scouted = false, scoutSeed = 0;
+  for (let seed = 1; seed < 60 && !scouted; seed++) {
+    const gg = E.newGame(seed);
+    E.startXun(gg);
+    const r = E.scout(gg, 0, 'baisheng');
+    if (r.ok && r.win && gg.windows[0].state === 'scouted') { scouted = true; scoutSeed = seed; }
+  }
+  assert(scouted, '打探即时结算成功→scouted（种子' + scoutSeed + '）');
+  const gs = E.newGame(scoutSeed);
+  E.startXun(gs);
+  E.scout(gs, 0, 'baisheng');
+  assert(gs.scoutUsed.includes('baisheng') && E.busyHeroes(gs).has('baisheng'), '打探者本旬在外占威望');
+  // 相请点位出现（startXun重建）
+  E.startXun(gs);
+  const inv = gs.spots.find(s => s.kind === 'invite');
+  assert(!!inv && inv.data.hero === 'wuyong', 'scouted后挂相请点位（吴用）');
+  // 同脾气门槛：吴用anchor0，李逵anchor−80不可请（|−80−0|>30）；晁盖−40也>30；白胜0可请
+  // 先确保李逵入伙用于拒派测试
+  gs.heroes.likui = JSON.parse(JSON.stringify(D.HEROES.likui)); gs.roster.push('likui');
+  const bad = E.validateAssign(gs, inv, ['likui']);
+  assert(bad && bad.includes('话不投机'), '不同脾气拒派（李逵−80 vs 吴用0）');
+  const good = E.assign(gs, inv.uid, ['baisheng']);
+  assert(good.ok && good.grain === 0, '同脾气可请（白胜0）且不扣银');
+  // 相请旬末结算入伙
+  E.resolveMain(gs, gs.spots.find(s => s.kind === 'main').uid, 0);
+  let joined = false;
+  for (let t = 0; t < 1 && !joined; t++) {
+    const r = E.settleXun(gs);
+    const ir = r.results.find(x => x.spot.kind === 'invite');
+    if (ir && ir.win && gs.roster.includes('wuyong')) joined = true;
+  }
+  // 用多种子确保相请成功路径
+  if (!joined) {
+    for (let seed = 1; seed < 80 && !joined; seed++) {
+      const gg = E.newGame(seed);
+      E.startXun(gg);
+      const sr = E.scout(gg, 0, 'baisheng');
+      if (!sr.win) continue;
+      E.startXun(gg);
+      const iv = gg.spots.find(s => s.kind === 'invite');
+      if (!iv || E.assign(gg, iv.uid, ['baisheng']).error) continue;
+      E.resolveMain(gg, gg.spots.find(s => s.kind === 'main').uid, 0);
+      const r = E.settleXun(gg);
+      const ir = r.results.find(x => x.spot.kind === 'invite');
+      if (ir && ir.win && gg.roster.includes('wuyong')) joined = true;
+    }
+  }
+  assert(joined, '相请旬末结算成功→入伙（不扣银）');
+}
+
+console.log('\n—— 酒宴/人心/出走用例（v0.8） ——');
+{
+  const g = E.newGame(13);
+  E.startXun(g);
+  E.resolveMain(g, g.spots.find(s => s.kind === 'main').uid, 0);
+  const feast = g.spots.find(s => s.data.id === 'feast');
+  const favBefore = g.roster.map(id => g.heroes[id].favor);
+  E.assign(g, feast.uid, ['chaogai']);
+  const r = E.settleXun(g);
+  const fr = r.results.find(x => x.type === 'feast');
+  assert(!!fr && !fr.roll, '酒宴免掷骰（type=feast）');
+  assert(g.roster.every((id, i) => g.heroes[id].favor >= favBefore[i] + 6 - 1), '酒宴全员好感+6（含派遣修正）');
+  // 月度漂移：构造极端态度差，验证负漂移（李逵需先入伙）
+  const g2 = E.newGame(17);
+  g2.xun = 3; g2.axis = 100; // 极偏官府
+  g2.heroes.likui = JSON.parse(JSON.stringify(D.HEROES.likui)); g2.roster.push('likui');
+  g2.roster.forEach(id => { g2.heroes[id].favor = 50; });
+  E.startXun(g2);
+  const ms2 = g2.spots.find(s => s.kind === 'main');
+  if (ms2 && ms2.data.kind === 'climax') E.assign(g2, ms2.uid, ['chaogai', 'liutang', 'baisheng']);
+  const r2 = E.settleXun(g2);
+  assert(r2.report.month, '第3旬为月末');
+  const likuiChange = r2.report.favChanges.find(c => c.id === 'likui');
+  assert(likuiChange && likuiChange.delta < 0, '李逵（anchor−80）极偏官府时月度负漂移（' + (likuiChange ? likuiChange.delta : 'NA') + '）');
+  // 出走：月末favor≤0移出roster（用刘唐anchor−80，favor=1，axis100→漂移−12→0）
+  const g3 = E.newGame(19);
+  g3.xun = 3; g3.axis = 100;
+  g3.heroes.liutang.favor = 1;
+  E.startXun(g3);
+  const ms3 = g3.spots.find(s => s.kind === 'main');
+  if (ms3 && ms3.data.kind === 'climax') E.assign(g3, ms3.uid, ['chaogai', 'baisheng']);
+  const r3 = E.settleXun(g3);
+  assert(!g3.roster.includes('liutang') && r3.report.left.some(l => l.id === 'liutang'), '月末favor≤0刘唐出走');
+  // 离心事件：有好感<20挂alien点位
+  const g4 = E.newGame(23);
+  g4.heroes.baisheng.favor = 10;
+  E.startXun(g4);
+  const alien = g4.spots.find(s => s.alien);
+  assert(!!alien && g4.alienTarget === 'baisheng', '好感<20挂离心事件（点名最低者白胜）');
 }
 
 console.log('\n—— 统一结算用例 ——');
@@ -56,12 +196,11 @@ console.log('\n—— 统一结算用例 ——');
   E.resolveMain(g, mainSpot.uid, 0);
   const farm = g.spots.find(s => s.data.id === 'farm');
   E.assign(g, farm.uid, ['baisheng']);
-  const evSpots = g.spots.filter(s => s.kind === 'event');
   const r = E.settleXun(g);
   assert(!r.error && Array.isArray(r.results), '统一结算产出结果队列（' + r.results.length + '条）');
   assert(r.results.some(x => x.type === 'roll' && x.spot.kind === 'station'), '常驻点位有掷骰结果');
-  assert(r.results.filter(x => x.type === 'ignore').length === 2, '两个随机点位无人处理→ignore后果');
-  E.startXun(g); // UI「进入下一旬」时重建点位
+  assert(r.results.filter(x => x.type === 'ignore' && !x.alien).length === 2, '两个随机点位无人处理→ignore后果');
+  E.startXun(g);
   assert(g.phase === 'plan' && E.busyHeroes(g).size === 0, '结算后进入下一旬布防');
   assert(g.spots.every(s => !s.resolved), '新旬点位已重置');
 }
@@ -86,7 +225,6 @@ console.log('\n—— 黄泥冈必须派人 ——');
     if (r.ending) break;
   }
   assert(g.ending, '三旬结局产出');
-  // 不派人错过举事
   const g2 = E.newGame(9);
   for (let x = 1; x <= 3; x++) {
     E.startXun(g2);
@@ -107,7 +245,6 @@ function playSeed(seed, strategy) {
     if (ms && ms.data.kind !== 'climax') {
       E.resolveMain(g, ms.uid, strategy === 'green' ? 0 : ms.data.choice.length - 1);
     }
-    // 策略布防：green=优先随机+章回（绿林收益），safe=优先常驻打点+耕作（稳态）
     const order = strategy === 'green'
       ? g.spots.filter(s => !s.resolved && (s.kind === 'main' || s.kind === 'event' || s.data.id === 'drill'))
       : g.spots.filter(s => !s.resolved && (s.data.id === 'guanfu' || s.data.id === 'farm' || s.kind === 'main'));
@@ -117,23 +254,26 @@ function playSeed(seed, strategy) {
       const match = free.filter(id => ev.tags.includes(g.heroes[id].tag));
       const pick = (strategy === 'green' ? (match.length ? match : free) : free).slice(0, sp.data.max || 2);
       if (!pick.length) continue;
-      // 逐个尝试凑满预算
       let ids = [];
       for (const id of pick) {
         if (!E.validateAssign(g, sp, [...ids, id])) ids.push(id);
       }
       if (ids.length) E.assign(g, sp.uid, ids);
     }
+    // 传闻：打探+相请（green策略积极请人）
+    if (strategy === 'green') {
+      g.windows.forEach((w, i) => {
+        if (w.state === 'open') {
+          const free = E.freeHeroes(g);
+          if (free.length) E.scout(g, i, free.includes('baisheng') ? 'baisheng' : free[0]);
+        }
+      });
+    }
     const r = E.settleXun(g);
     assert(!r.error, '第' + x + '旬统一结算（' + (r.results ? r.results.length : 0) + '条结果）');
-    // 聚义
-    g.windows.forEach((w, i) => {
-      if (w.state === 'open') {
-        const rr = E.recruit(g, i);
-        console.log('    聚义[' + D.HEROES[w.hero].name + ']：' + (rr.ok ? '入伙' : '没留住'));
-      }
-    });
-    assert(Number.isFinite(g.grain), '钱粮未NaN：' + g.grain);
+    // 相请入伙（settleXun已处理invite）
+    g.windows.forEach(w => { if (w.state === 'joined') console.log('    聚义[' + D.HEROES[w.hero].name + ']：入伙'); });
+    assert(Number.isFinite(g.grain), '银两未NaN：' + g.grain);
     if (r.ending) {
       console.log('  ★ 结局：' + r.ending.name + '（轴' + g.axis + '）');
       assert(g.phase === 'ending', '进入结局');
@@ -150,8 +290,8 @@ const g2 = playSeed(777, 'green');
 const g3 = playSeed(42, 'safe');
 
 console.log('\n—— 汇总 ——');
-console.log('种子20261215：' + g1.ending.name + ' · 在寨' + g1.roster.length + '人');
-console.log('种子777：' + g2.ending.name + ' · 在寨' + g2.roster.length + '人');
-console.log('种子42：' + g3.ending.name + ' · 在寨' + g3.roster.length + '人');
+console.log('种子20261215：' + g1.ending.name + ' · 在寨' + g1.roster.length + '人 · 乡勇' + g1.labor.braves);
+console.log('种子777：' + g2.ending.name + ' · 在寨' + g2.roster.length + '人 · 乡勇' + g2.labor.braves);
+console.log('种子42：' + g3.ending.name + ' · 在寨' + g3.roster.length + '人 · 乡勇' + g3.labor.braves);
 console.log(failures === 0 ? '\n全部通过 ✔' : '\n失败 ' + failures + ' 项 ✘');
 process.exit(failures === 0 ? 0 : 1);

@@ -1,13 +1,14 @@
 /* 梁山客星 MVP · 引擎层（纯逻辑，无DOM依赖，node可加载）
  * R3：布防制——一旬=一个并行布防阶段。
- *   点位（常驻/随机/章回）同时挂在地图上；好汉派出即驻外，一旬不可兼差；
- *   威望=同时在外容量（∑effectiveCost≤prestige）；银两用于点位开销·月薪·结交（好汉派人免扣）；
- *   settleXun统一掷骰结算所有点位，随机点位无人处理按ignore计后果。
+ * v0.8：人力/乡勇分离（庄客干杂务+1，乡勇跟打斗+2，10庄客训1乡勇）；
+ *   传闻两段式（打探即时scout / 相请旬末invite，不花银，同脾气门槛）；
+ *   好感月度漂移（按态度距离）+离心提示事件+月末≤0出走；共赏酒宴noRoll全员+6。
+ *   威望=同时在外容量；银两用于点位开销·日常用度·酒宴（好汉派人免扣）。
  */
 'use strict';
 (function (root) {
   const D = (typeof require !== 'undefined') ? require('./data.js') : root.DATA;
-  const { HEROES, WINDOWS, EVENTS, STATIONS, MAINLINE, ENDINGS, CFG } = D;
+  const { HEROES, WINDOWS, EVENTS, STATIONS, MAINLINE, ENDINGS, CFG, ALIEN_EVENT } = D;
 
   function makeRng(seed) {
     let s = seed >>> 0;
@@ -20,34 +21,44 @@
     ['chaogai', 'liutang', 'baisheng'].forEach(id => { heroes[id] = JSON.parse(JSON.stringify(HEROES[id])); });
     return {
       seed: seed || 0,
-      xun: 1, phase: 'plan', // plan布防 -> settle统一结算 -> ending
+      xun: 1, phase: 'plan',
       prestige: CFG.startPrestige, prestigeUsed: 0,
       grain: CFG.startGrain, axis: CFG.startAxis,
       heroes, roster: ['chaogai', 'liutang', 'baisheng'],
-      labor: { men: 0, soldiers: 0 }, // v0.7人力池：庄客/兵，不占威望
+      labor: { men: 0, braves: 0 }, // v0.8人力池：庄客/乡勇，不占威望
+      scoutUsed: [],   // 本旬已打探占用威望的好汉
+      alienTarget: null,
       windows: WINDOWS.map(w => ({ ...w, state: 'pending', cooldownUntil: 0 })),
-      spots: [],       // 本旬点位实例 {uid,kind,data,assigned:[],laborN,resolved}
+      spots: [],
       mainChoice: null,
       flags: {}, log: [], monthReport: null, ending: null,
       _rng: rng
     };
   }
 
-  /* —— 人力卡（v0.7）：虚拟id L0..L11，全维度1，不占威望 —— */
+  /* —— 人力卡（v0.8）：虚拟id L0..L19，乡勇在前段（attr3），庄客在后（attr1） —— */
   function laborIds(g) {
-    const n = g.labor.men + g.labor.soldiers, out = [];
+    const n = g.labor.men + g.labor.braves, out = [];
     for (let i = 0; i < Math.min(n, CFG.laborCap); i++) out.push('L' + i);
     return out;
   }
   function isLabor(id) { return typeof id === 'string' && id[0] === 'L'; }
-  function laborAttr(g, id) { return +id.slice(1) < g.labor.soldiers ? 3 : 1; } // 兵在前（id序）
+  function isBrave(g, id) { return isLabor(id) && +id.slice(1) < g.labor.braves; }
+  function laborAttr(g, id) { return isBrave(g, id) ? 3 : 1; }
   function unitAttr(g, id, key) { return isLabor(id) ? laborAttr(g, id) : g.heroes[id].attrs[key]; }
-  function unitName(g, id) { return isLabor(id) ? (+id.slice(1) < g.labor.soldiers ? '兵' : '庄客') : g.heroes[id].name; }
-  function laborPool(g) { return g.labor.men + g.labor.soldiers; }
-  function addLabor(g, men, soldiers) {
-    g.labor.men += men || 0; g.labor.soldiers += soldiers || 0;
+  function unitName(g, id) { return isLabor(id) ? (isBrave(g, id) ? '乡勇' : '庄客') : g.heroes[id].name; }
+  function laborPool(g) { return g.labor.men + g.labor.braves; }
+  function addLabor(g, men, braves) {
+    g.labor.men += men || 0; g.labor.braves += braves || 0;
     const over = laborPool(g) - CFG.laborCap;
     if (over > 0) { g.labor.men = Math.max(0, g.labor.men - over); } // 超上限先减庄客
+  }
+  /* 训练：10庄客→1乡勇（操练巡庄成且庄客够时） */
+  function trainBrave(g) {
+    if (g.labor.men < CFG.trainMen) return false;
+    g.labor.men -= CFG.trainMen; g.labor.braves += 1;
+    pushLog(g, '【操练】十名庄客操练有成，练出一名乡勇，可跟随打斗。');
+    return true;
   }
 
   /* —— 属性/成本 —— */
@@ -58,45 +69,53 @@
   }
   function budgetLeft(g) { return g.prestige - g.prestigeUsed; }
   function busyHeroes(g) {
-    const s = new Set();
+    const s = new Set(g.scoutUsed);
     g.spots.forEach(sp => sp.assigned.forEach(id => s.add(id)));
     return s;
   }
   function freeHeroes(g) { const b = busyHeroes(g); return g.roster.filter(id => !b.has(id)); }
+  /* 点位动态开销（酒宴=8×在寨人数） */
+  function spotCost(g, sp) {
+    if (sp.data.dynamicCost) return CFG.feastCostPer * g.roster.length;
+    return sp.data.cost || 0;
+  }
 
-  /* —— 骰子判定 v0.7：骰面=领队关键属性 d(attr)，助手+floor(attr/4)，人力+1/张 —— */
+  /* —— 骰子判定 v0.8：骰面=领队关键属性；好汉助手+floor(attr/4)≤2；
+   *    庄客+1/张≤3（非勇武）；乡勇+2/张（勇武，≤ev.braves） —— */
   function diceProfile(g, ev, ids) {
     const key = ev.key || 'yong';
     const heroIds = ids.filter(id => !isLabor(id));
-    const laborN = ids.length - heroIds.length;
+    const laborIdsArr = ids.filter(id => isLabor(id));
+    const braveN = laborIdsArr.filter(id => isBrave(g, id)).length;
+    const menN = laborIdsArr.length - braveN;
     let leader, sides, leadVal;
     if (ev.manpowerOnly || !heroIds.length) {
-      leader = ids[0]; sides = CFG.laborDie; leadVal = 0; // 杂务：人力凑出的粗糙执行力，固定d6
+      leader = ids[0]; sides = CFG.laborDie; leadVal = 0;
     } else {
       leader = heroIds[0];
       heroIds.forEach(id => { if (g.heroes[id].attrs[key] > g.heroes[leader].attrs[key]) leader = id; });
       sides = g.heroes[leader].attrs[key]; leadVal = sides;
     }
     const helpers = heroIds.filter(id => id !== leader);
-    const assist = Math.min(helpers.length, 2) > 0
-      ? helpers.slice(0, 2).reduce((s, id) => s + Math.floor(g.heroes[id].attrs[key] / CFG.assistDiv), 0) : 0;
-    const laborAssist = Math.min(laborN, CFG.laborAssistMax) * CFG.laborAssist;
+    const assist = helpers.slice(0, 2).reduce((s, id) => s + Math.floor(g.heroes[id].attrs[key] / CFG.assistDiv), 0);
+    const menAssist = key === 'yong' ? 0 : Math.min(menN, CFG.laborAssistMax) * CFG.laborAssist;
+    const braveAssist = key === 'yong' ? Math.min(braveN, ev.braves || 0) * CFG.braveAssist : 0;
+    const laborAssist = menAssist + braveAssist;
     const covered = [...new Set(heroIds.map(id => g.heroes[id].tag).filter(t => ev.tags.includes(t)))];
     const dcCut = covered.length * CFG.dcTagCut;
     const dc = Math.max(2, ev.dc - dcCut);
     const bonus = assist + laborAssist;
-    let yunHero = null; // 福佑只看好汉（人力运1不触发）
+    let yunHero = null;
     heroIds.forEach(id => { if (g.heroes[id].attrs.yun >= CFG.rerollYun && (!yunHero || g.heroes[id].attrs.yun > g.heroes[yunHero].attrs.yun)) yunHero = id; });
     const reroll = !!yunHero;
     const need = dc - bonus;
-    // P(成)=P(d≥need)，1必败/满值必成已含；期望=sides均值+bonus
     let p1 = (sides - Math.max(2, need) + 1) / sides;
     p1 = Math.max(1 / sides, Math.min((sides - 1) / sides, p1));
     const p = reroll ? 1 - (1 - p1) * (1 - p1) : p1;
     const pc = Math.max(CFG.pClamp[0], Math.min(CFG.pClamp[1], p));
-    return { key, leader, leadVal, sides, assist, laborAssist, dc, dcCut, bonus, reroll, yunHero, covered,
+    return { key, leader, leadVal, sides, assist, menAssist, braveAssist, laborAssist, dc, dcCut, bonus, reroll, yunHero, covered,
       total: Math.round(pc * 100),
-      parts: { dc0: ev.dc, dcCut, leadVal, assist, laborAssist, need, p1: Math.round(p1 * 100),
+      parts: { dc0: ev.dc, dcCut, leadVal, assist, menAssist, braveAssist, laborAssist, need, p1: Math.round(p1 * 100),
         mean: (sides + 1) / 2 + bonus, lo: 1 + bonus, hi: sides + bonus } };
   }
   function successCalc(g, ev, ids) {
@@ -122,7 +141,7 @@
   function favorAccount(g, ev, ids) {
     const acc = [];
     ids.forEach(id => {
-      if (isLabor(id)) return; // 人力无喜恶
+      if (isLabor(id)) return;
       const h = g.heroes[id];
       const kind = ev.favorKind || (ev.key === 'yong' ? 'fight' : ev.key === 'zhi' ? 'scheme' : 'spy');
       let d = 3;
@@ -133,14 +152,20 @@
     return acc;
   }
   function applyFavor(g, acc) {
-    acc.forEach(a => { const h = g.heroes[a.id]; h.favor = Math.max(0, Math.min(100, h.favor + a.delta)); });
+    acc.forEach(a => { const h = g.heroes[a.id]; if (h) h.favor = Math.max(0, Math.min(100, h.favor + a.delta)); });
   }
+  function bumpFavor(g, id, delta) {
+    const h = g.heroes[id]; if (!h) return;
+    h.favor = Math.max(0, Math.min(100, h.favor + delta));
+  }
+  /* 月度漂移（v0.8：仅月末，按态度距离，可正可负） */
   function drift(g) {
     const changes = [];
     g.roster.forEach(id => {
       const h = g.heroes[id];
       const dist = Math.abs(g.axis - h.anchor);
-      const delta = Math.round((50 - dist * CFG.favorDriftK) * 2 - 1);
+      let delta = Math.round((CFG.favorDriftBase - dist) * CFG.favorDriftK);
+      delta = Math.max(-CFG.favorDriftClamp, Math.min(CFG.favorDriftClamp, delta));
       const before = h.favor;
       h.favor = Math.max(0, Math.min(100, h.favor + delta));
       if (h.favor !== before) changes.push({ id, name: h.name, delta: h.favor - before });
@@ -152,26 +177,45 @@
 
   /* —— 开旬：挂点位 —— */
   function startXun(g) {
-    g.prestigeUsed = 0;
+    g.prestigeUsed = 0; g.scoutUsed = [];
     g.prestige = Math.max(CFG.prestigeFloor, g.prestige + (g.xun > 1 ? CFG.prestigeRecover : 0));
     g.roster.forEach(id => { const h = g.heroes[id]; h.stamina = Math.min(h.maxStamina, h.stamina + 1); });
+    // 慕名而来（v0.8人力来源加大）：威望≥门槛，每旬自动来投庄客
+    if (g.prestige >= CFG.famePrestige) {
+      addLabor(g, CFG.fameMen, 0);
+      pushLog(g, '【慕名】庄上威名远播，' + CFG.fameMen + '名好汉慕名来投，做了庄客。');
+    }
+    // 传闻过期：open本旬不打探即走；scouted持久保留
     g.windows.forEach(w => {
       if (w.state === 'open') { w.state = 'left'; w.cooldownUntil = g.xun + CFG.windowCooldown;
-        pushLog(g, '【聚义】那位来人等了一旬，不见回音，拂袖走了。日后再有消息。'); }
+        pushLog(g, '【传闻】那桩传闻等了一旬，无人打探，渐渐散了。日后再有消息。'); }
     });
     const next = g.windows.slice().sort((a, b) => a.order - b.order)
       .find(w => w.state === 'pending' || (w.state === 'left' && g.xun >= w.cooldownUntil));
     if (next) next.state = 'open';
 
-    g.spots = []; g.mainChoice = null; let uid = 0;
+    g.spots = []; g.mainChoice = null; g.alienTarget = null; let uid = 0;
     const main = MAINLINE.find(m => m.xun === g.xun && !g.flags['main_' + m.xun]);
     if (main) g.spots.push({ uid: uid++, kind: 'main', data: main, assigned: [], resolved: false });
-    STATIONS.forEach(s => g.spots.push({ uid: uid++, kind: 'station', data: s, assigned: [], resolved: false }));
+    STATIONS.forEach(s => g.spots.push({ uid: uid++, kind: 'station', data: s, assigned: [], resolved: false, costPaid: 0 }));
     const pool = EVENTS.slice();
     for (let i = 0; i < CFG.eventsPerXun && pool.length; i++) {
       const idx = Math.floor(g._rng() * pool.length);
-      g.spots.push({ uid: uid++, kind: 'event', data: pool.splice(idx, 1)[0], assigned: [], resolved: false });
+      g.spots.push({ uid: uid++, kind: 'event', data: pool.splice(idx, 1)[0], assigned: [], resolved: false, costPaid: 0 });
     }
+    // 离心提示事件：有好汉好感<阈值，点名最低者
+    const low = g.roster.filter(id => g.heroes[id].favor < CFG.favorWarn)
+      .sort((a, b) => g.heroes[a].favor - g.heroes[b].favor)[0];
+    if (low) {
+      g.alienTarget = low;
+      const data = { ...ALIEN_EVENT, text: g.heroes[low].name + '近来闷闷不乐，席间也不言语，怕是与你生了嫌隙。去人说和说和，莫冷了人心。' };
+      g.spots.push({ uid: uid++, kind: 'event', data, assigned: [], resolved: false, alien: true, costPaid: 0 });
+    }
+    // 相请点位：已打探的传闻，挂金色invite光点，旬末结算
+    g.windows.forEach((w, wi) => {
+      if (w.state !== 'scouted') return;
+      g.spots.push({ uid: uid++, kind: 'invite', winIdx: wi, assigned: [], resolved: false, costPaid: 0, data: inviteSpotData(w) });
+    });
     g.phase = 'plan';
     return g.spots;
   }
@@ -182,6 +226,16 @@
     return main.plans ? main.plans[key] : main;
   }
   function spotEv(g, sp) { return sp.kind === 'main' ? climaxPlan(g, sp.data) : sp.data; }
+
+  /* 相请点位数据（scouted后即时挂图，旬末结算） */
+  function inviteSpotData(w) {
+    const h = HEROES[w.hero];
+    return { id: 'invite_' + w.hero, title: '相请·' + h.nickname, kind: '相请', pos: { x: 66, y: 49 },
+      key: 'yun', dc: CFG.inviteDc, tags: [h.tag], max: 1, labor: 0, braves: 0, cost: 0,
+      hero: w.hero, anchor: h.anchor, referrer: w.referrer, favorKind: 'scheme',
+      text: '已探明来路：' + h.name + '（' + h.nickname + '）。派个与他同脾气的好汉去相请，话投机才肯上山。',
+      note: '同脾气：态度相去≤' + CFG.inviteAxisDist + '。' + (w.referrer ? '需' + HEROES[w.referrer].name + '引荐。' : '') };
+  }
 
   /* —— 章回抉择（不占派遣） —— */
   function resolveMain(g, uid, optIdx) {
@@ -200,16 +254,27 @@
     return { ok: true, opt };
   }
 
-  /* —— 布防：派人/撤人（v0.7：好汉派人免扣银；点位cost一次性开销；人力不占威望） —— */
+  /* —— 布防：派人/撤人 —— */
   function validateAssign(g, sp, ids) {
     if (!ids.length || ids.length > (sp.data.max || 3)) return '派驻1-' + (sp.data.max || 3) + '人';
     const busy = busyHeroes(g);
     const heroIds = ids.filter(id => !isLabor(id));
-    const laborN = ids.length - heroIds.length;
+    const laborArr = ids.filter(id => isLabor(id));
+    const braveN = laborArr.filter(id => isBrave(g, id)).length;
+    const menN = laborArr.length - braveN;
     if (sp.data.manpowerOnly && heroIds.length) return '杂务只收庄客，好汉不屑干这个';
-    if (sp.kind === 'main' && sp.data.kind === 'climax' && laborN) return '举事只收好汉，庄客顶不上';
-    if (laborN > (sp.data.labor || 0)) return '此点位用不上这许多庄客';
-    if (laborN > laborPool(g)) return '庄客不足';
+    if (sp.data.manpowerOnly && braveN) return '乡勇是打斗的好手，不干粗活';
+    if (sp.kind === 'main' && sp.data.kind === 'climax' && laborArr.length) return '举事只收好汉，庄客乡勇顶不上';
+    if (menN > (sp.data.labor || 0)) return '此点位用不上这许多庄客';
+    if (braveN > (sp.data.braves || 0)) return '此点位用不上这许多乡勇';
+    if (menN + braveN > laborPool(g)) return '人手不足';
+    // 相请：同脾气门槛（看派出者自身锚）+ 引荐
+    if (sp.kind === 'invite') {
+      if (sp.data.referrer && !g.roster.includes(sp.data.referrer)) return '无人引荐（需' + HEROES[sp.data.referrer].name + '）';
+      for (const id of heroIds) {
+        if (Math.abs(g.heroes[id].anchor - sp.data.anchor) > CFG.inviteAxisDist) return '话不投机（需与' + HEROES[sp.data.hero].name + '同脾气之人去请）';
+      }
+    }
     let cost = 0;
     for (const id of heroIds) {
       if (!g.roster.includes(id)) return '此人尚未入伙';
@@ -218,12 +283,12 @@
     }
     const otherUsed = g.prestigeUsed - sp.assigned.filter(id => !isLabor(id)).reduce((s, id) => s + effectiveCost(g, id), 0);
     if (otherUsed + cost > g.prestige) return '威望不足（在外共需' + (otherUsed + cost) + '，上限' + g.prestige + '）';
-    const otherCost = sp.assigned.length ? (sp.data.cost || 0) : 0; // 改派时旧开销已扣
-    if (g.grain + otherCost < (sp.data.cost || 0)) return '银两不足（此点位开销需' + (sp.data.cost || 0) + '）';
+    const need = spotCost(g, sp);
+    const otherCost = sp.assigned.length ? (sp.costPaid || 0) : 0;
+    if (g.grain + otherCost < need) return '银两不足（此点位开销需' + need + '）';
     return null;
   }
 
-  /* 派人：点位开销即扣（好汉本身免扣）；威望占用登记；一旬内可撤回 */
   function assign(g, uid, ids) {
     const sp = spotById(g, uid);
     if (!sp || sp.resolved) return { error: '点位不可派' };
@@ -231,9 +296,9 @@
     const err = validateAssign(g, sp, ids);
     if (err) return { error: err };
     unassign(g, uid);
-    const cost = sp.data.cost || 0;
+    const cost = spotCost(g, sp);
     ids.forEach(id => { if (!isLabor(id)) g.prestigeUsed += effectiveCost(g, id); });
-    g.grain -= cost;
+    g.grain -= cost; sp.costPaid = cost;
     sp.assigned = ids.slice();
     pushLog(g, '【布防】' + sp.data.title + '：' + ids.map(i => unitName(g, i)).join('、') + (cost ? '（银−' + cost + '）' : ''));
     return { ok: true, grain: cost };
@@ -241,14 +306,68 @@
   function unassign(g, uid) {
     const sp = spotById(g, uid);
     if (!sp || !sp.assigned.length) return { ok: true, refund: 0 };
-    const refund = sp.data.cost || 0;
+    const refund = sp.costPaid || 0;
     sp.assigned.forEach(id => { if (!isLabor(id)) g.prestigeUsed -= effectiveCost(g, id); });
-    g.grain += refund;
+    g.grain += refund; sp.costPaid = 0;
     sp.assigned = [];
     return { ok: true, refund };
   }
 
-  /* —— 旬末统一结算：所有点位一起掷骰 —— */
+  /* —— 打探（即时结算，v0.8）：选1空闲好汉，当场掷骰揭身份 —— */
+  function scout(g, winIdx, heroId) {
+    const w = g.windows[winIdx];
+    if (!w || w.state !== 'open') return { error: '此传闻已散或已打探' };
+    if (!g.roster.includes(heroId)) return { error: '此人尚未入伙' };
+    if (busyHeroes(g).has(heroId)) return { error: g.heroes[heroId].name + '已派驻他处' };
+    const cost = effectiveCost(g, heroId);
+    if (g.prestigeUsed + cost > g.prestige) return { error: '威望不足' };
+    const ev = { key: 'shen', dc: CFG.scoutDc, tags: CFG.scoutTags, favorKind: 'spy' };
+    const roll = rollDice(g, ev, [heroId]);
+    g.prestigeUsed += cost; g.scoutUsed.push(heroId);
+    g.heroes[heroId].stamina = Math.max(0, g.heroes[heroId].stamina - 1);
+    applyFavor(g, favorAccount(g, ev, [heroId]));
+    const h = HEROES[w.hero];
+    if (roll.win) {
+      w.state = 'scouted';
+      // 即时挂相请点位（同旬可请，旬末结算）
+      const uid = g.spots.reduce((m, s) => Math.max(m, s.uid), -1) + 1;
+      g.spots.push({ uid, kind: 'invite', winIdx, assigned: [], resolved: false, costPaid: 0, data: inviteSpotData(w) });
+      pushLog(g, '【打探】' + g.heroes[heroId].name + '探明了来路：' + h.name + '（' + h.nickname + '）。可派同脾气之人去请。');
+    } else {
+      pushLog(g, '【打探】' + g.heroes[heroId].name + '没探出虚实，那传闻仍是个谜。本旬可换人再探。');
+    }
+    return { ok: true, win: roll.win, roll, hero: w.hero, name: h.name, nickname: h.nickname };
+  }
+
+  /* 不见来人：open/scouted 均可放弃 */
+  function passRecruit(g, winIdx) {
+    const w = g.windows[winIdx];
+    if (!w || (w.state !== 'open' && w.state !== 'scouted')) return { error: '窗口未开' };
+    w.state = 'left'; w.cooldownUntil = g.xun + CFG.windowCooldown;
+    pushLog(g, '【传闻】你不去相请，由他去了。日后再有消息。');
+    return { ok: true };
+  }
+
+  /* 银两招募庄客 */
+  function recruitLabor(g) {
+    if (laborPool(g) >= CFG.laborCap) return { error: '庄上人手已满（' + CFG.laborCap + '）' };
+    if (g.grain < CFG.laborRecruitCost) return { error: '银两不足（需' + CFG.laborRecruitCost + '）' };
+    g.grain -= CFG.laborRecruitCost;
+    addLabor(g, 1, 0);
+    pushLog(g, '【人力】花银' + CFG.laborRecruitCost + '招募了一名庄客。');
+    return { ok: true };
+  }
+
+  /* 入伙（相请成功调用，不扣银） */
+  function joinHero(g, heroId) {
+    const h = HEROES[heroId];
+    g.heroes[heroId] = JSON.parse(JSON.stringify(h));
+    g.roster.push(heroId);
+    g.prestige += 2;
+    pushLog(g, '【聚义】' + h.name + '入伙！');
+  }
+
+  /* —— 旬末统一结算 —— */
   function settleXun(g) {
     if (g.mainChoice === null) {
       const mainSpot = g.spots.find(s => s.kind === 'main' && s.data.kind !== 'climax' && !s.resolved);
@@ -256,26 +375,39 @@
     }
     const results = [];
     for (const sp of g.spots) {
-      if (sp.resolved) continue; // 章回抉择已结
+      if (sp.resolved) continue;
       const ev = spotEv(g, sp);
       if (!sp.assigned.length) {
-        // 无人处理
         if (sp.kind === 'event') {
-          const ig = sp.data.ignore || {};
-          g.grain += ig.grain || 0; g.axis = clampAxis(g.axis + (ig.axis || 0));
-          results.push({ spot: sp, type: 'ignore', text: sp.data.ignoreText, delta: ig });
-          pushLog(g, '【' + sp.data.title + '】' + sp.data.ignoreText);
+          if (sp.alien) {
+            bumpFavor(g, g.alienTarget, CFG.alienIgnoreFavor);
+            results.push({ spot: sp, type: 'ignore', text: sp.data.ignoreText, delta: {}, alien: g.alienTarget });
+            pushLog(g, '【离心】' + sp.data.ignoreText);
+          } else {
+            const ig = sp.data.ignore || {};
+            g.grain += ig.grain || 0; g.axis = clampAxis(g.axis + (ig.axis || 0));
+            results.push({ spot: sp, type: 'ignore', text: sp.data.ignoreText, delta: ig });
+            pushLog(g, '【' + sp.data.title + '】' + sp.data.ignoreText);
+          }
         } else if (sp.kind === 'main') {
-          // 黄泥冈没派人：错过举事
           g.axis = clampAxis(g.axis + CFG.climaxMissAxis);
           g.flags['main_' + sp.data.xun] = true;
           results.push({ spot: sp, type: 'miss', text: '黄泥冈无人举事，生辰纲从眼皮底下过去了。江湖上传为笑谈。' });
           pushLog(g, '【黄泥冈】无人举事，错过生辰纲。');
         }
-        // 常驻无人：无产出无惩罚
+        // 常驻/相请无人：无产出（相请无人=本旬不请，scouted保留）
         continue;
       }
       const ids = sp.assigned;
+      // 酒宴：花银即成，不掷骰，全员好感+6（银在派驻时已扣）
+      if (sp.data.noRoll) {
+        g.roster.forEach(id => bumpFavor(g, id, CFG.feastFavor));
+        const acc = g.roster.map(id => ({ id, name: g.heroes[id].name, delta: CFG.feastFavor }));
+        ids.forEach(id => { if (!isLabor(id)) g.heroes[id].stamina = Math.max(0, g.heroes[id].stamina - 1); });
+        results.push({ spot: sp, type: 'feast', win: true, acc, text: sp.data.winText, delta: {} });
+        pushLog(g, '【酒宴】全员好感+' + CFG.feastFavor + '。');
+        sp.resolved = true; continue;
+      }
       const roll = rollDice(g, ev, ids);
       const win = roll.win;
       const acc = favorAccount(g, ev, ids);
@@ -283,25 +415,36 @@
       ids.forEach(id => { if (!isLabor(id)) g.heroes[id].stamina = Math.max(0, g.heroes[id].stamina - 1); });
       const before = { grain: g.grain, prestige: g.prestige, axis: g.axis };
       let text, chain = null;
-      if (sp.kind === 'station') {
+      if (sp.kind === 'invite') {
+        const w = g.windows[sp.winIdx];
+        if (win) { joinHero(g, sp.data.hero); w.state = 'joined'; text = HEROES[sp.data.hero].name + '慨然上山，入伙聚义！'; }
+        else { w.state = 'left'; w.cooldownUntil = g.xun + CFG.windowCooldown; text = '话不投机，' + HEROES[sp.data.hero].name + '婉拒了。日后再有消息。'; }
+      } else if (sp.kind === 'station') {
         const out = win ? sp.data.win : sp.data.lose;
         let grainOut = out.grain || 0;
-        if (sp.data.id === 'farm' && ids.includes('wuyong') && grainOut > 0) grainOut = Math.round(grainOut * (1 + CFG.wuyongFarmBonus)); // 吴用精打细算
+        if (sp.data.id === 'farm' && ids.includes('wuyong') && grainOut > 0) grainOut = Math.round(grainOut * (1 + CFG.wuyongFarmBonus));
         g.grain += grainOut; g.axis = clampAxis(g.axis + (out.axis || 0)); g.prestige += out.prestige || 0;
-        if (win && out.soldiers) addLabor(g, 0, out.soldiers); // 操练成兵
-        text = win ? sp.data.winText : sp.data.loseText;
+        if (win && sp.data.train && trainBrave(g)) text = sp.data.winText + '十名庄客练成了一名乡勇！';
+        else text = win ? sp.data.winText : sp.data.loseText;
       } else if (sp.kind === 'event') {
-        g.grain += win ? (sp.data.grainWin || 0) : (sp.data.grainLose || 0);
-        g.axis = clampAxis(g.axis + (win ? sp.data.axisOnWin : sp.data.axisOnLose));
-        if (win) g.prestige += sp.data.prestigeWin || 0;
-        if (win && sp.data.manpowerWin) addLabor(g, sp.data.manpowerWin, 0); // 流民收编
-        if (!win && sp.data.manpowerLose) g.labor.men = Math.max(0, g.labor.men - sp.data.manpowerLose);
-        if (ids.includes('likui') && ['greed', 'duel', 'spy'].includes(sp.data.id)) {
-          chain = { text: '李逵下手没轻重，打死了人！官府要来查问。', axis: -8, grain: -30 };
-          g.axis = clampAxis(g.axis + chain.axis); g.grain += chain.grain;
-          pushLog(g, '【连锁】' + chain.text);
+        if (sp.alien) {
+          const d = win ? CFG.alienWinFavor : CFG.alienLoseFavor;
+          bumpFavor(g, g.alienTarget, d);
+          text = win ? g.heroes[g.alienTarget].name + '被你一番话说开了心结，好感+' + d + '。'
+                     : '说和了半天，' + g.heroes[g.alienTarget].name + '面色稍缓，好感+' + d + '。';
+        } else {
+          g.grain += win ? (sp.data.grainWin || 0) : (sp.data.grainLose || 0);
+          g.axis = clampAxis(g.axis + (win ? sp.data.axisOnWin : sp.data.axisOnLose));
+          if (win) g.prestige += sp.data.prestigeWin || 0;
+          if (win && sp.data.manpowerWin) addLabor(g, sp.data.manpowerWin, 0);
+          if (!win && sp.data.manpowerLose) g.labor.men = Math.max(0, g.labor.men - sp.data.manpowerLose);
+          if (ids.includes('likui') && ['greed', 'duel', 'spy'].includes(sp.data.id)) {
+            chain = { text: '李逵下手没轻重，打死了人！官府要来查问。', axis: -8, grain: -30 };
+            g.axis = clampAxis(g.axis + chain.axis); g.grain += chain.grain;
+            pushLog(g, '【连锁】' + chain.text);
+          }
+          text = win ? '办成了。' : '办砸了。';
         }
-        text = win ? '办成了。' : '办砸了。';
       } else { // climax
         if (win) { g.grain += 300; g.prestige += 8; g.axis = clampAxis(g.axis + (g.flags.plan_force ? -16 : -8)); text = ev.winText; }
         else { g.grain += 60; g.prestige += 2; g.axis = clampAxis(g.axis - 6); text = ev.loseText; }
@@ -312,27 +455,35 @@
       pushLog(g, '【' + sp.data.title + '】' + ids.map(i => unitName(g, i)).join('、') + '：' + text);
       sp.resolved = true;
     }
-    // 月度供养（v0.7：月薪梯队+人力吃饭+好汉银两钩子）与好感漂移
-    const favChanges = drift(g);
-    const report = { xun: g.xun, favChanges, grain: g.grain, prestige: g.prestige, axis: g.axis };
+    // 月末：日常用度供养 + 好感月度漂移 + 出走
+    const report = { xun: g.xun, grain: g.grain, prestige: g.prestige, axis: g.axis, favChanges: [], left: [] };
     if (g.xun % 3 === 0) {
       let upkeep = g.roster.reduce((s, id) => {
         const h = g.heroes[id];
         let u = CFG.upkeepTiers[h.tier] || 12;
-        if (id === 'likui') u = Math.round(u * CFG.likuiUpkeepMult); // 李逵费粮
+        if (id === 'likui') u = Math.round(u * CFG.likuiUpkeepMult);
         return s + u;
       }, 0);
-      if (g.roster.includes('songjiang')) upkeep = Math.round(upkeep * (1 - CFG.songjiangUpkeepCut)); // 宋江疏财
+      if (g.roster.includes('songjiang')) upkeep = Math.round(upkeep * (1 - CFG.songjiangUpkeepCut));
       upkeep += laborPool(g) * CFG.laborUpkeep;
       if (g.grain < upkeep) {
         const pay = Math.max(0, g.grain); g.grain -= pay;
-        const hungry = g.roster.length;
-        g.roster.forEach(id => { g.heroes[id].favor = Math.max(0, g.heroes[id].favor - 8); });
-        report.upkeep = pay; report.hungry = hungry;
+        g.roster.forEach(id => bumpFavor(g, id, -8));
+        report.upkeep = pay; report.hungry = g.roster.length;
         pushLog(g, '【断粮】供养不继，好汉们饿着肚子，人心浮动。');
       } else { g.grain -= upkeep; report.upkeep = upkeep; }
+      report.favChanges = drift(g);
+      // 出走：月末好感≤0
+      const gone = g.roster.filter(id => g.heroes[id].favor <= 0);
+      gone.forEach(id => {
+        report.left.push({ id, name: g.heroes[id].name });
+        pushLog(g, '【离心】' + g.heroes[id].name + '心灰意冷，拂袖而去，下了山。');
+        g.roster = g.roster.filter(x => x !== id);
+        delete g.heroes[id];
+      });
       report.month = true;
     }
+    report.grain = g.grain; report.prestige = g.prestige; report.axis = g.axis;
     g.monthReport = report;
     if (g.xun >= 3) {
       g.ending = ENDINGS.find(e => e.cond(g)) || ENDINGS[1];
@@ -343,51 +494,10 @@
     return { results, report, nextXun: g.xun };
   }
 
-  /* —— 聚义 —— */
-  function recruit(g, winIdx) {
-    const w = g.windows[winIdx];
-    if (w.state !== 'open') return { error: '窗口未开' };
-    const h = HEROES[w.hero];
-    const reasons = [];
-    if (g.grain < w.cost) reasons.push('银两不足（需' + w.cost + '）');
-    if (Math.abs(g.axis - h.anchor) > 60) reasons.push('话不投机（态度相去太远）');
-    if (w.referrer && !g.roster.includes(w.referrer)) reasons.push('无人引荐（需' + HEROES[w.referrer].name + '）');
-    if (reasons.length) {
-      w.state = 'left'; w.cooldownUntil = g.xun + CFG.windowCooldown;
-      pushLog(g, '【聚义】' + h.name + '没留住：' + reasons.join('；') + '。此人走了，日后再有消息。');
-      return { ok: false, reasons, name: h.name };
-    }
-    g.grain -= w.cost;
-    g.heroes[w.hero] = JSON.parse(JSON.stringify(h));
-    g.roster.push(w.hero);
-    w.state = 'joined';
-    g.prestige += 2;
-    pushLog(g, '【聚义】' + h.name + '入伙！');
-    return { ok: true, name: h.name };
-  }
-
-  /* 不见来人：UI不再直写状态（评审v3 玩法侧3） */
-  function passRecruit(g, winIdx) {
-    const w = g.windows[winIdx];
-    if (!w || w.state !== 'open') return { error: '窗口未开' };
-    w.state = 'left'; w.cooldownUntil = g.xun + CFG.windowCooldown;
-    pushLog(g, '【聚义】你不见那位来人，由他去了。日后再有消息。');
-    return { ok: true };
-  }
-
-  /* 银两招募庄客（v0.7） */
-  function recruitLabor(g) {
-    if (laborPool(g) >= CFG.laborCap) return { error: '庄上人手已满（' + CFG.laborCap + '）' };
-    if (g.grain < CFG.laborRecruitCost) return { error: '银两不足（需' + CFG.laborRecruitCost + '）' };
-    g.grain -= CFG.laborRecruitCost;
-    addLabor(g, 1, 0);
-    pushLog(g, '【人力】花银' + CFG.laborRecruitCost + '招募了一名庄客。');
-    return { ok: true };
-  }
-
   const API = { newGame, startXun, spotById, spotEv, climaxPlan, resolveMain, assign, unassign, validateAssign,
-    settleXun, recruit, passRecruit, recruitLabor, successCalc, diceProfile, rollDice, effectiveCost, budgetLeft, busyHeroes, freeHeroes,
-    favorAccount, makeRng, laborIds, isLabor, laborPool, addLabor, unitName, unitAttr };
+    settleXun, scout, passRecruit, recruitLabor, joinHero, successCalc, diceProfile, rollDice, effectiveCost, budgetLeft,
+    busyHeroes, freeHeroes, favorAccount, makeRng, laborIds, isLabor, isBrave, laborPool, addLabor, trainBrave,
+    unitName, unitAttr, spotCost, bumpFavor };
   if (typeof module !== 'undefined') module.exports = API;
   root.ENGINE = API;
 })(typeof window !== 'undefined' ? window : globalThis);

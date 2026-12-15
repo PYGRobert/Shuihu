@@ -42,7 +42,7 @@ body {
 /* 封面镜窗：水寨圆形裁切（评审v3 P1-9，样张已确认） */
 .cover-vignette {
   width: 160px; height: 160px; margin: 0 auto; border-radius: 50%;
-  background: url("cover-vignette.png?v=23") center / cover no-repeat;
+  background: url("cover-vignette.png?v=24") center / cover no-repeat;
   box-shadow: 2px 2px 0 rgba(43,38,32,0.10);
 }
 .cover .opt.big { max-width: 320px; margin: 0 auto; }
@@ -146,7 +146,7 @@ body {
 }
 .map-art {
   position: absolute; inset: 0;
-  background: url("map-v.jpg?v=23") center / cover no-repeat;
+  background: url("map-v.jpg?v=24") center / cover no-repeat;
 }
 /* 纸色统一罩+暗角：让底图与UI纸同温 */
 .pond-map::after {
@@ -215,9 +215,9 @@ body {
   font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; padding: 0 3px;
 }
 .node.main .node-badge { background: var(--seal); }
-/* 聚义来投：深金光点（纸底对比5.27，原#b8860b仅2.84） */
-.node.recruit .node-core { background: #7a5f18; box-shadow: 0 0 11px 4px rgba(122,95,24,0.8); width: 16px; height: 16px; }
-.node.urgent.recruit .node-core { color: #7a5f18; }
+/* 江湖传闻/相请：深金光点（纸底对比5.27，原#b8860b仅2.84） */
+.node.recruit .node-core, .node.invite .node-core { background: #7a5f18; box-shadow: 0 0 11px 4px rgba(122,95,24,0.8); width: 16px; height: 16px; }
+.node.urgent.recruit .node-core, .node.urgent.invite .node-core { color: #7a5f18; }
 /* 光点下小名牌（横屏才显示，竖屏靠点开） */
 .node-name {
   position: absolute; top: 34px; left: 50%; transform: translateX(-50%);
@@ -462,7 +462,7 @@ body {
 .pass-row { text-align: right; margin: 2px 0 4px; }
 .pass-link { color: var(--ink-soft); }
 .like-row { margin: 8px 0; }
-/* 人力卡：灰墨小签（与好汉印章区分），兵=墨底，庄客=纸底虚线 */
+/* 人力卡：灰墨小签（与好汉印章区分），乡勇=墨底，庄客=纸底虚线 */
 .labor-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
 .labor-label { font-size: 12px; color: var(--ink-soft); font-weight: 700; }
 .labor-row small { font-size: 11px; color: var(--ink-faint); width: 100%; }
