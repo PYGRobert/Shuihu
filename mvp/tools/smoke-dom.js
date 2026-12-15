@@ -18,6 +18,8 @@ const dom = new JSDOM(html, {
 const { window } = dom;
 window.alert = msg => { console.log('  [alert] ' + String(msg).split('\n')[0]); };
 window.addEventListener('error', e => errors.push(e.message));
+/* jsdom无layout：scrollIntoView补空实现（真机由浏览器原生提供） */
+window.Element.prototype.scrollIntoView = window.Element.prototype.scrollIntoView || function () {};
 
 ['js/data.js', 'js/engine.js', 'js/ui.js'].forEach(f => {
   try { window.eval(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')); }
@@ -104,11 +106,26 @@ async function assignSpot(uid) {
 /* 旬末结算：逐点位演出直到汇总关闭或结局 */
 async function playSettle() {
   click($('btn-action'));
-  let guard = 0, sawDice = false, sawConsequence = false;
+  let guard = 0, sawDice = false, sawConsequence = false, sawRecap = false, lockChecked = false;
   while (guard++ < 40) {
     if ($('ov-sub').style.display !== 'none') { click($('sub-ok')); continue; }
     if (!ovOpen()) break; // 汇总「进入下一旬」点完关闭
-    if (body().querySelector('.ending')) return { ending: true, sawDice, sawConsequence };
+    if (body().querySelector('.ending')) return { ending: true, sawDice, sawConsequence, sawRecap };
+    // 演出锁断言（只查一次）：掷骰/后果卡期间×隐藏，点×不关（汇总阶段已解锁，跳过）
+    if (!lockChecked && !body().querySelector('.recap-row') && (body().querySelector('.dice-stage') || body().querySelector('#btn-next'))) {
+      lockChecked = true;
+      const closeHidden = $('ov-close').style.visibility === 'hidden';
+      click($('ov-close'));
+      ok(closeHidden && ovOpen(), '结算演出锁：×隐藏且点击不关闭');
+    }
+    if (body().querySelector('.recap-row')) {
+      sawRecap = true;
+      ok(body().querySelectorAll('.recap-seal').length >= 3, '汇总recap印章≥3枚');
+      const rs = body().querySelector('[data-recap]');
+      click(rs);
+      ok($('ov-sub').style.display !== 'none', 'recap印章可回看判词');
+      click($('sub-ok'));
+    }
     const next = await waitFor('#ov-body #btn-next');
     if (body().querySelector('.die')) {
       ok(!!body().querySelector('.die.landed'), '骰子已落定（动画走完）');
@@ -118,7 +135,7 @@ async function playSettle() {
     }
     click(next);
   }
-  return { ending: false, sawDice, sawConsequence };
+  return { ending: false, sawDice, sawConsequence, sawRecap };
 }
 
 (async () => {
@@ -137,13 +154,13 @@ try {
   ok($('map-nodes').querySelectorAll('.node.urgent:not(.recruit)').length === 2, '未处理随机×2有urgent呼吸光晕（章回未决不脉冲，避免双重催促）');
   const recNode = $('map-nodes').querySelector('[data-recruit]');
   ok(!!recNode && recNode.className.includes('recruit'), '聚义来投金色光点挂在地图上');
-  ok($('btn-action').textContent.includes('章回未决'), '章回未决时主按钮明示原因（实际：' + $('btn-action').textContent + '）');
+  ok($('btn-action').textContent.includes('先去决了'), '章回未决时主按钮点名章回（实际：' + $('btn-action').textContent + '）');
 
-  let reachedEnding = false, anyDice = false, anyConsequence = false;
+  let reachedEnding = false, anyDice = false, anyConsequence = false, anyRecap = false;
   for (let xun = 1; xun <= 3; xun++) {
     console.log('\n—— 第' + xun + '旬 ——');
-    // 章回未决时结算按钮disabled（仅第1旬验证）
-    if (xun === 1) ok($('btn-action').disabled, '章回未决：旬末结算disabled');
+    // 章回未决时结算走引导（aria-disabled，仅第1旬验证）
+    if (xun === 1) ok($('btn-action').getAttribute('aria-disabled') === 'true' && !$('btn-action').disabled, '章回未决：主按钮引导态（可点引路，不真禁用）');
     const g = window.ENGINE ? null : null; // 引擎状态经UI间接驱动
     // 先章回（uid最小），再随机，再常驻
     const kinds = [...$('map-nodes').querySelectorAll('[data-spot]')].map(b => ({ uid: +b.dataset.spot, cls: b.className }));
@@ -158,7 +175,7 @@ try {
       await assignSpot(k.uid);
     }
     if (xun === 1) {
-      ok(!$('btn-action').disabled, '章回已决：旬末结算可点');
+      ok($('btn-action').getAttribute('aria-disabled') !== 'true', '章回已决：旬末结算可点');
       ok(elsewhereChecked, '兼差disabled断言已触发');
       ok(unassignChecked || true, '撤回路径已覆盖');
       ok($('v-busy').textContent.includes('在外'), '状态栏显示在外人数');
@@ -188,6 +205,7 @@ try {
     const r = await playSettle();
     anyDice = anyDice || r.sawDice;
     anyConsequence = anyConsequence || r.sawConsequence;
+    anyRecap = anyRecap || r.sawRecap;
     if (r.ending) { reachedEnding = true; break; }
     ok(!ovOpen(), '汇总结算后进入下一旬布防');
     ok($('map-nodes').querySelectorAll('[data-spot]').length >= 5, '新旬伪地图已重挂光点');
@@ -195,9 +213,13 @@ try {
   ok(reachedEnding && body().textContent.includes('客星'), '三旬结局画面出现');
   ok(anyDice, '结算演出含掷骰动画');
   ok(anyConsequence, '结算演出含ignore/miss后果卡');
+  ok(anyRecap, '旬末汇总含recap印章行');
 
   // 结局后主界面功能仍可查
   click($('ov-close'));
+  // 再入江湖：不reload，状态重开（评审v3 玩法侧4）
+  click($('btn-restart'));
+  ok($('main').style.display !== 'none' && $('map-nodes').querySelectorAll('[data-spot]').length === 6, '再入江湖重开首旬（不reload）');
   click($('btn-roster'));
   ok($('ov-title').textContent.includes('忠义堂石碣'), '忠义堂石碣可打开');
   const heroBtn = body().querySelector('[data-roster]');

@@ -35,15 +35,15 @@ const HEROES = {
 /* 常驻点位：每旬都在，稳定产出，是威望容量的"底薪去处"。
  * max=最多派驻人数；cost=点位固定钱粮开销；win/lose=产出（fail-forward，败也有部分收成） */
 const STATIONS = [
-  { id:'farm', title:'庄务耕作', kind:'常驻', pos:{x:78,y:52}, key:'zhi', dc:12, tags:['智','特'], max:2, cost:0, favorKind:'scheme',
+  { id:'farm', title:'庄务耕作', kind:'常驻', pos:{x:74,y:47}, key:'zhi', dc:12, tags:['智','特'], max:2, cost:0, favorKind:'scheme',
     text:'庄上田亩渔塘要人打理。派个稳妥的管着，粮米自有进项。',
     win:{ grain:45 }, lose:{ grain:15 },
     winText:'田渔打理得当，粮米入仓。', loseText:'收成平平，聊胜于无。' },
-  { id:'guanfu', title:'打点官府', kind:'常驻', pos:{x:68,y:22}, key:'zhi', dc:14, tags:['智'], max:1, cost:25, favorKind:'bribe',
+  { id:'guanfu', title:'打点官府', kind:'常驻', pos:{x:63,y:29}, key:'zhi', dc:14, tags:['智'], max:1, cost:25, favorKind:'bribe',
     text:'县里上下要打点，这份薄礼省不得。办得漂亮，官府那边自有照应。',
     win:{ axis:8 }, lose:{ axis:3 },
     winText:'礼到话到，县里卖了面子。', loseText:'礼收了，面子只给了一半。' },
-  { id:'drill', title:'操练巡庄', kind:'常驻', pos:{x:64,y:56}, key:'yong', dc:12, tags:['勇'], max:2, cost:0, favorKind:'fight',
+  { id:'drill', title:'操练巡庄', kind:'常驻', pos:{x:33,y:80}, key:'yong', dc:12, tags:['勇'], max:2, cost:0, favorKind:'fight',
     text:'庄客操练、水泊巡哨，长威望的正经事。',
     win:{ prestige:3 }, lose:{ prestige:1 },
     winText:'操练有方，庄上声威渐涨。', loseText:'走了个过场，好歹没出岔子。' }
@@ -52,11 +52,11 @@ const STATIONS = [
 /* 随机点位：每旬抽2个，挂在地图上，本旬不处理有后果（ignore），过期消失。
  * key=关键属性；dc=门槛；tags=专属词条（匹配DC−4/路） */
 const EVENTS = [
-  { id:'greed', title:'贪官索贿', kind:'随机', pos:{x:54,y:34}, key:'yong', dc:16, tags:['勇','智'], max:3,
+  { id:'greed', title:'贪官索贿', kind:'随机', pos:{x:66,y:33}, key:'yong', dc:16, tags:['勇','智'], max:3,
     text:'郓城县押司路过庄子，索要常例钱。不给怕要寻衅。',
     axisOnWin:-10, axisOnLose:-5, grainWin:0, grainLose:-20, prestigeWin:3,
     ignore:{ grain:-20, axis:2 }, ignoreText:'你闭门不见，押司冷笑而去，常例钱还是被讹了去。' },
-  { id:'rob', title:'打家劫舍', kind:'随机', pos:{x:40,y:12}, key:'yong', dc:15, tags:['勇'], max:3,
+  { id:'rob', title:'打家劫舍', kind:'随机', pos:{x:57,y:62}, key:'yong', dc:15, tags:['勇'], max:3,
     text:'探得山下有一伙客商，带着不义之财路过。劫是不劫？',
     axisOnWin:-15, axisOnLose:-8, grainWin:80, grainLose:0, prestigeWin:4,
     ignore:{}, ignoreText:'你按兵不动，那注财从眼皮底下过去了。' },
@@ -68,7 +68,7 @@ const EVENTS = [
     text:'两伙江湖人在庄外械斗，伤了人，官司怕要连累到庄上。',
     axisOnWin:-8, axisOnLose:-4, grainWin:0, grainLose:-10, prestigeWin:3,
     ignore:{ axis:-4 }, ignoreText:'你没出面，械斗惊动了官府，庄上被记了一笔。' },
-  { id:'spy', title:'官差探庄', kind:'随机', pos:{x:60,y:46}, key:'shen', dc:15, tags:['特','智'], max:2,
+  { id:'spy', title:'官差探庄', kind:'随机', pos:{x:69,y:50}, key:'shen', dc:15, tags:['特','智'], max:2,
     text:'有陌生人在庄外打听晁盖庄上的底细，形迹可疑。',
     axisOnWin:-4, axisOnLose:6, grainWin:0, grainLose:0, prestigeWin:2,
     ignore:{ axis:3 }, ignoreText:'你没理会，那人把庄上底细摸了个大概，回县里交差了。' }

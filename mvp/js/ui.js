@@ -62,13 +62,15 @@
     const busyN = E.busyHeroes(g).size;
     $('v-busy').innerHTML = busyN ? '<span class="chip ink">在外' + busyN + '</span>' : '';
     renderMap();
-    const undecided = g.spots.some(s => s.kind === 'main' && s.data.kind !== 'climax' && !s.resolved);
+    const mainUndecided = g.spots.find(s => s.kind === 'main' && s.data.kind !== 'climax' && !s.resolved);
+    const undecided = !!mainUndecided;
     const unattended = g.spots.filter(s => !s.resolved && !s.assigned.length &&
       (s.kind === 'event' || (s.kind === 'main' && s.data.kind === 'climax'))).length;
     $('btn-action').textContent = g.phase === 'ending' ? '看结局'
-      : undecided ? '旬末结算（章回未决）'
+      : undecided ? '先去决了〈' + mainUndecided.data.title + '〉›'
       : unattended ? '旬末结算 · ' + unattended + '处无人' : '旬末结算';
-    $('btn-action').disabled = undecided;
+    $('btn-action').classList.toggle('guide', undecided); // aria-disabled保留点击引导（评审v3 P1-11）
+    $('btn-action').setAttribute('aria-disabled', undecided ? 'true' : 'false');
     $('btn-action').title = undecided ? '章回未决' : '';
     wireMap();
   }
@@ -122,10 +124,16 @@
     };
   }
   /* —— 弹窗基础 —— */
+  /* 结算演出锁：settleXun 已一次性改完状态，演出只是回放，中途不可关闭（评审v3 P0-3） */
+  let ovLocked = false, summaryOpen = false;
   function lockPage() { document.documentElement.classList.add('ov-lock'); }
   function unlockPage() {
     if ($('ov-main').style.display === 'none' && $('ov-sub').style.display === 'none')
       document.documentElement.classList.remove('ov-lock');
+  }
+  function setOvLock(on) {
+    ovLocked = on;
+    $('ov-close').style.visibility = on ? 'hidden' : '';
   }
   function openOv(title, html) {
     $('ov-title').textContent = title;
@@ -133,7 +141,11 @@
     $('ov-main').style.display = 'flex';
     lockPage();
   }
-  function closeOv() { $('ov-main').style.display = 'none'; unlockPage(); }
+  function closeOv() {
+    if (ovLocked) return;
+    $('ov-main').style.display = 'none'; unlockPage();
+    if (summaryOpen) { summaryOpen = false; render(); } // 关×等同进入下一旬（状态已startXun）
+  }
   function openSub(title, html) {
     $('sub-title').textContent = title;
     $('sub-body').innerHTML = html + '<button class="opt primary" id="sub-ok">知道了</button>';
@@ -184,7 +196,6 @@
     const busy = E.busyHeroes(g);
     const prof = sel.length ? E.diceProfile(g, ev, sel) : null;
     const err = sel.length ? E.validateAssign(g, sp, sel) : null;
-    let grain = sp.assigned.length ? 0 : (sp.data.cost || 0); // 改派时旧粮已扣，差额简化：整单重算
     let cost = 0, newGrain = sp.data.cost || 0;
     sel.forEach(id => { cost += E.effectiveCost(g, id); newGrain += g.heroes[id].grain; });
     const covered = new Set(sel.map(id => g.heroes[id].tag).filter(t => ev.tags.includes(t)));
@@ -192,6 +203,8 @@
       '<span class="need-tag' + (covered.has(t) ? ' ok' : '') + '">' + t + (covered.has(t) ? ' ✓' : ' ✗') + '</span>'
     ).join('') + '<small>' + (covered.size === ev.tags.length ? '门槛尽减' : '每路−4') + '</small></div>';
     $('ov-title').textContent = KIND_LABEL[sp.kind] + ' · ' + sp.data.title;
+    const panel = $('ov-main').querySelector('.panel');
+    const keepScroll = panel.scrollTop; // 重绘止血：点选不跳顶（评审v3 P0-4）
     $('ov-body').innerHTML =
       '<p class="story">' + (sp.data.text || '') + (ev.note ? '<br><small>' + ev.note + '</small>' : '') + '</p>' +
       needRow +
@@ -205,23 +218,33 @@
         const isLead = prof && prof.leader === id;
         return '<button class="hero-chip' + (on ? ' on' : '') + (elsewhere ? ' dim' : '') + '" data-hero="' + id + '"' + (elsewhere ? ' disabled' : '') + '>' +
           (h.attrs.yun >= 7 ? '<span class="fu-badge">福</span>' : '') +
+          (elsewhere ? '<span class="out-badge">在外</span>' : '') +
           seal(h) + '<b>' + h.name + (on ? ' ✓' : '') + '</b>' +
           '<span class="chip-row"><span class="chip ink">' + ATTR()[ev.key || 'yong'] + h.attrs[ev.key || 'yong'] + '</span>' +
           '<span class="chip tag">耗' + c + '</span>' +
           (isLead ? '<span class="chip gold">领队</span>' : '') + '</span>' +
-          (elsewhere ? '<small>在外</small>' : '') + '</button>';
+          '</button>';
       }).join('') + '</div>' +
       (sel.length ? '<div class="sum">本单：威望占用 ' + cost + ' · 钱粮 ' + newGrain +
         ' · <span class="link" id="favor-detail">好感账 ›</span></div>' : '') +
       (err ? '<div class="err">' + err + '</div>' : '') +
+      '<div class="err" id="pick-full" style="display:none">此点位最多' + (sp.data.max || 3) + '人，先撤一位再换</div>' +
       '<button class="opt primary" id="btn-assign"' + (!sel.length || err ? ' disabled' : '') + '>派驻' + (sel.length ? '（' + sel.length + '人）' : '') + '</button>' +
       (sp.assigned.length ? '<button class="opt ghost" id="btn-unassign">撤回人马（退钱粮）</button>' : '') +
       '<button class="opt ghost" id="btn-back">返回舆图</button>';
+    panel.scrollTop = keepScroll;
     $('ov-body').querySelectorAll('[data-hero]').forEach(b => b.onclick = () => {
       if (b.disabled) return;
       const id = b.dataset.hero;
       const max = sp.data.max || 3;
-      sel = sel.includes(id) ? sel.filter(x => x !== id) : sel.length < max ? [...sel, id] : sel;
+      if (sel.includes(id)) sel = sel.filter(x => x !== id);
+      else if (sel.length < max) sel = [...sel, id];
+      else { // 选满再点：抖动+震动+明示，不再静默（评审v3 P1-6）
+        b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge');
+        buzz(10);
+        const pf = $('pick-full'); pf.style.display = 'block';
+        return;
+      }
       renderAssign();
     });
     const rd = $('rate-detail'); if (rd) rd.onclick = () => {
@@ -254,6 +277,7 @@
   function doSettle() {
     const r = E.settleXun(g);
     if (r.error) { openSub('还不能结算', '<p class="story">' + r.error + '</p>'); return; }
+    setOvLock(true); // 演出期间锁死关闭，汇总弹出才解锁
     playResults(r.results, 0, r);
   }
 
@@ -325,17 +349,36 @@
     });
   }
 
+  let lastResults = []; // 本旬结算结果缓存（recap印章回看用）
+  function recapRow(results) {
+    return '<div class="recap-row">' + results.map((r, i) => {
+      const cls = r.type === 'roll' ? (r.win ? 'win' : 'lose') : 'empty';
+      const ch = r.type === 'roll' ? (r.win ? '成' : '败') : '空';
+      return '<button class="recap-seal ' + cls + '" data-recap="' + i + '" aria-label="' + r.spot.data.title + '">' + ch + '</button>';
+    }).join('') + '</div>';
+  }
+  function showRecapDetail(i) {
+    const r = lastResults[i];
+    if (!r) return;
+    openSub(r.spot.data.title,
+      '<p class="story">' + r.text + '</p>' + (r.delta ? fxChips(r.delta) : '') +
+      (r.acc && r.acc.length ? '<div class="sum">' + r.acc.map(a => a.name + ' 好感' + (a.delta >= 0 ? '+' : '') + a.delta).join(' · ') + '</div>' : ''));
+  }
   function showSettleSummary(r) {
-    let html = '<div class="sum">钱粮 ' + g.grain + ' · 威望 ' + g.prestige + ' · 态度 ' + axisLabel(g.axis) + ' · ' + axisRead(g.axis) +
+    lastResults = r.results;
+    let html = recapRow(r.results) +
+      '<div class="sum">钱粮 ' + g.grain + ' · 威望 ' + g.prestige + ' · 态度 ' + axisLabel(g.axis) + ' · ' + axisRead(g.axis) +
       (r.report.upkeep ? '<br>月度供养 −' + r.report.upkeep + '（' + g.roster.length + '人×15）' : '') + '</div>';
     if (r.report.hungry) html += '<p class="story chain">⚠ 断粮！' + r.report.hungry + '位好汉饿着肚子，全员好感−8。</p>';
     const fc = r.report.favChanges.filter(c => c.delta !== 0);
     if (fc.length) html += '<div class="sum">人心变动：<br>' + fc.map(c => c.name + (c.delta > 0 ? ' +' : ' ') + c.delta).join('<br>') + '</div>';
-    if (r.ending) { showEnding(r.ending); return; }
+    if (r.ending) { setOvLock(false); showEnding(r.ending); return; }
     html += '<p class="story"><small>好汉们回庄了。进入' + XUN[r.nextXun - 1] + '，重新布防。</small></p>';
     openOv('六月' + XUN[r.report.xun - 1] + ' · 统一结算', html + '<button class="opt primary" id="btn-next">进入下一旬 ›</button>');
+    setOvLock(false); summaryOpen = true; // 汇总可关；关闭即视为进入下一旬（状态已startXun）
     E.startXun(g);
-    $('btn-next').onclick = () => { closeOv(); render(); };
+    $('btn-next').onclick = () => { summaryOpen = false; closeOv(); render(); };
+    $('ov-body').querySelectorAll('[data-recap]').forEach(b => b.onclick = () => showRecapDetail(+b.dataset.recap));
   }
 
   /* —— 聚义 —— */
@@ -350,7 +393,7 @@
       '<div class="chips"><span class="chip tag">' + w.hint + '</span>' +
       (w.referrer ? '<span class="chip tag">需引荐</span>' : '') + '</div>' +
       '<button class="opt" data-rec="' + w.i + '"><b>结交</b><span class="chips"><span class="chip gold">粮−' + w.cost + '</span></span></button>' +
-      '<button class="opt ghost" data-pass="' + w.i + '">不见，由他去</button></div>'
+      '<div class="pass-row"><span class="link pass-link" data-pass="' + w.i + '">不见，由他去 ›</span></div></div>'
     ).join(''));
     $('ov-body').querySelectorAll('[data-rec]').forEach(b => b.onclick = () => {
       const w = g.windows[+b.dataset.rec];
@@ -366,9 +409,7 @@
       $('btn-back').onclick = () => { closeOv(); render(); };
     });
     $('ov-body').querySelectorAll('[data-pass]').forEach(b => b.onclick = () => {
-      const w = g.windows[+b.dataset.pass];
-      w.state = 'left'; w.cooldownUntil = g.xun + 1;
-      g.log.push({ xun: g.xun, text: '【聚义】你不见那位来人，由他去了。日后再有消息。' });
+      E.passRecruit(g, +b.dataset.pass);
       closeOv(); render();
     });
   }
@@ -378,10 +419,6 @@
   const TAG_CLS = { '全':'gold', '勇':'red', '智':'blue', '特':'green' };
   function seal(h, big) {
     return '<span class="seal ' + (TAG_CLS[h.tag] || 'red') + (big ? ' big' : '') + '">' + h.name[0] + '</span>';
-  }
-  function seatLabel(h) {
-    if (!h.seat) return '寨主';
-    return h.star + ' · 第' + h.seat + '位';
   }
   function seatNo(h) { return h.seat ? '<span class="seat-no">' + h.seat + '</span>' : ''; }
   function starLabel(h) {
@@ -454,15 +491,27 @@
       '<div class="ending"><div class="star-name">' + e.name + '</div>' +
       '<p class="story">' + e.text + '</p>' +
       '<div class="sum">终局态度 ' + axisLabel(g.axis) + ' · ' + axisRead(g.axis) + ' · 在寨' + g.roster.length + '人 · 钱粮' + g.grain + '</div>' +
-      '<button class="opt primary" onclick="location.reload()">再入江湖</button></div>');
+      '<button class="opt primary" id="btn-restart">再入江湖</button></div>');
     g.phase = 'ending'; render();
+    $('btn-restart').onclick = () => { closeOv(); sel = []; curSpot = null; lastResults = []; start(); }; // 不reload，M1存档安全
   }
 
   /* —— 接线 —— */
   $('btn-start').onclick = start;
   $('btn-action').onclick = () => {
-    if (g.phase === 'ending') showEnding(g.ending);
-    else doSettle();
+    if (g.phase === 'ending') { showEnding(g.ending); return; }
+    const mainUndecided = g.spots.find(s => s.kind === 'main' && s.data.kind !== 'climax' && !s.resolved);
+    if (mainUndecided) { // 章回未决：不结算，脉冲红点引路（评审v3 P1-11）
+      const node = $('map-nodes').querySelector('[data-spot="' + mainUndecided.uid + '"]');
+      if (node) {
+        node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        node.classList.remove('guide-pulse'); void node.offsetWidth; node.classList.add('guide-pulse');
+        setTimeout(() => node.classList.remove('guide-pulse'), 1600);
+      }
+      buzz(10);
+      return;
+    }
+    doSettle();
   };
   $('btn-roster').onclick = () => showRoster();
   $('btn-axis-strip').onclick = () => {

@@ -64,13 +64,19 @@ body {
 .axis-half.red { background: linear-gradient(to left, var(--seal-soft), rgba(166,63,46,0.45)); border-radius: 6px 0 0 6px; }
 .axis-half.green { background: linear-gradient(to right, var(--jade-soft), rgba(58,107,74,0.45)); border-radius: 0 6px 6px 0; }
 .axis-mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: var(--ink); transform: translateX(-1px); }
+/* 档位刻度签：匪/中/官，世界观词替代数字 */
+.axis-tick {
+  position: absolute; top: 14px; font-size: 10px; color: var(--ink-faint);
+  transform: translateX(-50%); pointer-events: none; letter-spacing: 0;
+}
+.axis-tick.t-l { left: 2%; } .axis-tick.t-c { left: 50%; } .axis-tick.t-r { left: 98%; }
 .axis-marker {
   position: absolute; top: 50%; width: 16px; height: 16px; border-radius: 50%;
   background: var(--paper); border: 3px solid var(--ink);
   transform: translate(-50%, -50%); transition: left 0.4s ease;
   box-shadow: 1px 1px 0 rgba(43,38,32,0.2);
 }
-.axis-read { text-align: center; font-size: 12px; color: var(--ink-soft); margin-bottom: 12px; }
+.axis-read { text-align: center; font-size: 12px; color: var(--ink-soft); margin-bottom: 12px; margin-top: 8px; }
 .axis-read b.red { color: var(--seal); }
 .axis-read b.green { color: var(--jade); }
 /* 好汉态度小尺（详情内） */
@@ -133,12 +139,12 @@ body {
 }
 .map-art {
   position: absolute; inset: 0;
-  background: url("map-v.jpg?v=8") center / cover no-repeat;
+  background: url("map-v.jpg?v=20") center / cover no-repeat;
 }
-/* 轻微的纸色统一罩，压住图片与UI的色差 */
+/* 纸色统一罩+暗角：让底图与UI纸同温 */
 .pond-map::after {
   content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(ellipse at center, transparent 58%, rgba(43,38,32,0.16) 100%);
+  background: radial-gradient(ellipse at center, rgba(244,239,228,0.10) 55%, rgba(43,38,32,0.16) 100%);
 }
 /* 书法地名：竖排小签，贴在底图地标旁 */
 .place {
@@ -168,7 +174,8 @@ body {
   border: 1px solid rgba(244,239,228,0.85); transition: transform 0.14s ease;
 }
 .node.station .node-core { background: var(--ink); box-shadow: 0 0 8px 2px rgba(43,38,32,0.55); }
-.node.event .node-core { background: #2f8a52; box-shadow: 0 0 10px 3px rgba(47,138,82,0.7); }
+/* 随机=青碧（水泊青），与官府jade色相分离，一色不超两义 */
+.node.event .node-core { background: #28707c; box-shadow: 0 0 10px 3px rgba(40,112,124,0.7); }
 .node.main .node-core { background: #c23a22; box-shadow: 0 0 13px 4px rgba(194,58,34,0.75); width: 18px; height: 18px; }
 .node:active .node-core { transform: scale(0.85); }
 .node.done .node-core { background: var(--line); box-shadow: none; opacity: 0.55; }
@@ -178,15 +185,21 @@ body {
   content: ''; position: absolute; inset: -7px; border-radius: 50%;
   border: 2px solid currentColor; opacity: 0.6; animation: node-pulse 1.8s ease-out infinite;
 }
-.node.urgent.event .node-core { color: var(--jade); }
+.node.urgent.event .node-core { color: #28707c; }
 .node.urgent.main .node-core { color: var(--seal); }
 @keyframes node-pulse {
   0% { transform: scale(0.7); opacity: 0.7; }
   70% { transform: scale(1.5); opacity: 0; }
   100% { transform: scale(1.5); opacity: 0; }
 }
+/* 主按钮引路：章回红点脉冲两下 */
+.node.guide-pulse .node-core::after {
+  content: ''; position: absolute; inset: -9px; border-radius: 50%;
+  border: 3px solid var(--seal); animation: node-pulse 0.7s ease-out 2;
+}
 @media (prefers-reduced-motion: reduce) {
   .node.urgent .node-core::after { animation: none; opacity: 0.5; transform: scale(1.15); }
+  .node.guide-pulse .node-core::after { animation: none; opacity: 0.6; }
 }
 /* 派驻人数徽标 */
 .node-badge {
@@ -195,14 +208,14 @@ body {
   font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; padding: 0 3px;
 }
 .node.main .node-badge { background: var(--seal); }
-/* 聚义来投：金色光点 */
-.node.recruit .node-core { background: #b8860b; box-shadow: 0 0 11px 4px rgba(184,134,11,0.7); width: 16px; height: 16px; }
-.node.urgent.recruit .node-core { color: #b8860b; }
+/* 聚义来投：深金光点（纸底对比5.27，原#b8860b仅2.84） */
+.node.recruit .node-core { background: #7a5f18; box-shadow: 0 0 11px 4px rgba(122,95,24,0.8); width: 16px; height: 16px; }
+.node.urgent.recruit .node-core { color: #7a5f18; }
 /* 光点下小名牌（横屏才显示，竖屏靠点开） */
 .node-name {
   position: absolute; top: 34px; left: 50%; transform: translateX(-50%);
-  font-size: 10px; color: var(--ink); white-space: nowrap;
-  background: rgba(244,239,228,0.94); border: 1px solid rgba(43,38,32,0.18); border-radius: 3px; padding: 1px 5px;
+  font-size: 11px; color: var(--ink-soft); white-space: nowrap;
+  background: rgba(244,239,228,0.97); border: 1px solid rgba(43,38,32,0.18); border-radius: 3px; padding: 1px 5px;
   pointer-events: none; opacity: 0; transition: opacity 0.2s;
 }
 .pond-map.wide .node-name { opacity: 1; }
@@ -210,14 +223,14 @@ body {
 
 .map-legend {
   position: absolute; z-index: 3; left: 8px; bottom: 6px; display: flex; gap: 10px;
-  font-size: 10px; color: var(--ink-soft);
-  background: rgba(244,239,228,0.78); border-radius: 4px; padding: 3px 7px;
+  font-size: 11px; color: var(--ink-soft);
+  background: rgba(244,239,228,0.85); border-radius: 4px; padding: 3px 7px;
 }
 .map-legend i.lg { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 3px; vertical-align: middle; }
 .lg.red { background: var(--seal); }
 .lg.ink { background: var(--ink); }
-.lg.green { background: var(--jade); }
-.lg.gold { background: #b8860b; }
+.lg.green { background: #28707c; }
+.lg.gold { background: #7a5f18; }
 .map-rotate {
   position: absolute; z-index: 3; right: 6px; bottom: 6px; width: 32px; height: 32px;
   border: 1px solid var(--line); border-radius: 4px; background: rgba(244,239,228,0.86);
@@ -252,6 +265,9 @@ body {
 .opt.primary small { color: var(--paper-deep); }
 .opt.big { padding: 14px; font-size: 16px; letter-spacing: 4px; }
 .opt:disabled { opacity: 0.45; cursor: not-allowed; border-style: dashed; }
+/* 章回未决引导态：不真禁用，点击脉冲红点引路 */
+.opt.guide { opacity: 0.75; border-style: dashed; cursor: pointer; }
+.opt.guide:active { transform: scale(0.98); }
 
 .overlay {
   position: fixed; inset: 0; background: rgba(43,38,32,0.45);
@@ -317,11 +333,13 @@ body {
   100% { transform: rotate(-4deg) translateY(-1px); }
 }
 @keyframes dice-land {
-  0% { transform: scale(1.35) rotate(8deg); }
+  0% { transform: scale(1.2) rotate(8deg); }
   60% { transform: scale(0.92) rotate(-3deg); }
   100% { transform: scale(1) rotate(0); }
 }
 .dice-stage { padding: 6px 0; }
+.dice-stage .die { width: 64px; height: 64px; font-size: 30px; border-radius: 10px; } /* 演出峰值放大 */
+.dice-stage .die.hit::after { top: -8px; right: -8px; width: 20px; height: 20px; font-size: 13px; line-height: 20px; }
 #dice-after .verdict { animation: verdict-in 0.4s ease-out; }
 @keyframes verdict-in {
   0% { opacity: 0; transform: translateY(8px); }
@@ -343,11 +361,6 @@ body {
   border-radius: 6px; padding: 12px; margin: 8px 0; background: var(--paper);
   box-shadow: 2px 2px 0 rgba(43,38,32,0.08);
   animation: card-in 0.45s ease-out;
-}
-.hero-card .corner {
-  position: absolute; top: 0; right: 0;
-  background: var(--ink); color: var(--paper);
-  font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 0 4px 0 6px;
 }
 .hc-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
 .hc-head .seal {
@@ -388,14 +401,45 @@ body {
 /* 派驻按钮内色块行 */
 .chip-row { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; margin-top: 3px; }
 .chip-row .chip { font-size: 11px; padding: 1px 5px; }
-/* 福佑角标：右上角小方签（与石碣座次签同位同形），不再占底部行高 */
+/* 福佑角标：右上角金方签（福=金，与来投金点同族；形状方签vs圆点区分） */
 .fu-badge {
   position: absolute; top: 0; right: 0; z-index: 1;
   min-width: 20px; height: 20px; padding: 0 4px;
-  background: var(--jade); color: var(--paper);
+  background: #7a5f18; color: var(--paper);
   font-size: 11px; font-weight: 700; line-height: 20px; text-align: center;
   border-radius: 0 4px 0 6px;
 }
+/* 在外禁用签：左上角墨方签（形状+位置双通道，不依赖灰字） */
+.out-badge {
+  position: absolute; top: 0; left: 0; z-index: 1;
+  height: 20px; padding: 0 5px;
+  background: var(--ink-soft); color: var(--paper);
+  font-size: 11px; font-weight: 700; line-height: 20px; text-align: center;
+  border-radius: 4px 0 6px 0;
+}
+/* 选满再点：横向抖动提示 */
+.hero-chip.nudge { animation: chip-nudge 0.3s ease; }
+@keyframes chip-nudge {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-2px); }
+}
+@media (prefers-reduced-motion: reduce) { .hero-chip.nudge { animation: none; } }
+/* 旬末recap印章行：成墨/败红/空虚线 */
+.recap-row { display: flex; gap: 8px; justify-content: center; margin: 4px 0 10px; }
+.recap-seal {
+  width: 34px; height: 34px; border-radius: 5px; cursor: pointer; font-family: inherit;
+  font-size: 16px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid transparent; transition: transform 0.1s ease;
+}
+.recap-seal:active { transform: scale(0.92); }
+.recap-seal.win { background: var(--ink); color: var(--paper); }
+.recap-seal.lose { background: var(--seal); color: var(--paper); }
+.recap-seal.empty { background: none; color: var(--ink-faint); border: 1px dashed var(--line); }
+/* 聚义"不见"降权为行内链接 */
+.pass-row { text-align: right; margin: 2px 0 4px; }
+.pass-link { color: var(--ink-soft); }
 .like-row { margin: 8px 0; }
 /* 蓝色chip（智谋喜恶等） */
 .chip.blue { color: #2f5d7c; background: #dde7ee; border-color: rgba(47,93,124,0.35); }
@@ -415,11 +459,6 @@ body {
   position: relative; transition: transform 0.1s ease;
 }
 .hero-chip:active:not(:disabled) { transform: scale(0.95); }
-.hero-chip .corner {
-  position: absolute; top: 0; left: 0;
-  background: var(--ink); color: var(--paper);
-  font-size: 12px; padding: 2px 6px; border-radius: 4px 0 4px 0;
-}
 .hero-chip .seal {
   display: inline-flex; width: 38px; height: 38px; border-radius: 5px;
   background: var(--seal); color: var(--paper); align-items: center; justify-content: center;
@@ -428,7 +467,7 @@ body {
 .hero-chip b { display: block; font-size: 14px; }
 .hero-chip small { display: block; font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
 .hero-chip.on { border: 2px solid var(--seal); background: var(--seal-soft); }
-.hero-chip.dim { opacity: 0.5; }
+.hero-chip.dim { opacity: 0.65; }
 .sum { font-size: 12px; color: var(--ink-soft); background: var(--paper-deep); border-radius: 4px; padding: 8px; margin: 8px 0; }
 .err { color: var(--seal); font-size: 13px; margin: 6px 0; }
 .recruit { border-bottom: 1px dashed var(--line); padding-bottom: 8px; margin-bottom: 8px; }
