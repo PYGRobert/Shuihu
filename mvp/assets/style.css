@@ -371,6 +371,12 @@ body {
 .chore-n b { font-size: 20px; }
 .chore-n small { display: block; font-size: 11px; color: var(--ink-faint); }
 .chore-out { flex: 1 1 auto; font-size: 11px; color: var(--ink-soft); text-align: right; line-height: 1.5; }
+/* 传闻探明后的一句话评估（v0.8.5）：与通用渠道描述分层，探明才有 */
+.rumor-hint {
+  font-size: 12px; color: #7a5f18; background: #f2ead2;
+  border: 1px solid rgba(122,95,24,0.35); border-radius: 4px;
+  padding: 6px 10px; margin: 0 0 8px; letter-spacing: 0.5px;
+}
 /* 传闻一站式：探→请两道检定预览 */
 .rumor-steps { font-size: 13px; line-height: 1.9; background: var(--paper-deep); border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; margin: 8px 0; }
 .rumor-steps b { color: var(--seal); font-size: 15px; }

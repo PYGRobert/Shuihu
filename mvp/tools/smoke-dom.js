@@ -45,7 +45,7 @@ function waitFor(selector, timeout) {
 }
 
 let rateChecked = false, favorChecked = false, unassignChecked = false, elsewhereChecked = false;
-let rumorRateChecked = false, rumorTwo = false;
+let rumorRateChecked = false, rumorTwo = false, rumorFogChecked = false, rumorRevealChecked = false;
 
 /* 打开点位并按可用预算派驻（点非disabled且未选中的好汉，直到派驻可点或没人可点） */
 async function assignSpot(uid) {
@@ -184,6 +184,24 @@ async function assignRumor(uid) {
   const spotBtn = $('map-nodes').querySelector('[data-spot="' + uid + '"]');
   click(spotBtn);
   if (!ovOpen()) { errors.push('传闻弹窗未打开 uid=' + uid); return; }
+  // v0.8.5 信息分层：未探明只给通用渠道描述，界面上不得出现具体人物
+  const rawTitle = $('ov-title').textContent;
+  const rawText = body().textContent;
+  if (!rawTitle.includes('相请')) {
+    if (!rumorFogChecked) {
+      rumorFogChecked = true;
+      const NAMES = ['吴用', '智多星', '学究', '公孙胜', '入云龙', '道士', '宋江', '及时雨', '押司', '阮', '石碣', '李逵', '黑旋风', '板斧'];
+      const hit = NAMES.filter(n => rawText.includes(n));
+      ok(hit.length === 0, '未探明面板零剧透（不含姓名/绰号/特征）' + (hit.length ? '，泄漏：' + hit.join('/') : ''));
+      ok(/酒肆闲谈|茶坊耳语|官场风声|渔家闲话|江湖传闻/.test(rawTitle), '未探明标题为通用渠道名（' + rawTitle + '）');
+      ok(!body().querySelector('.rumor-hint'), '未探明不显示人物评估签');
+      ok(/打听|听着|走一趟|去接|引荐/.test(rawText), '未探明文案给出「可派人打探」的行动指向');
+    }
+  } else if (!rumorRevealChecked) {
+    rumorRevealChecked = true;
+    ok(!!body().querySelector('.rumor-hint'), '探明后显示一句话评估签（hint）');
+    ok(/访明白了/.test(rawText), '探明后正文揭示身份（reveal）');
+  }
   let guard = 0;
   while (guard++ < 6) {
     const chip = [...body().querySelectorAll('[data-hero]')].find(b => !b.disabled && !b.classList.contains('on'));
@@ -215,12 +233,12 @@ async function assignRumor(uid) {
 async function playSettle() {
   click($('btn-action'));
   let guard = 0, sawDice = false, sawConsequence = false, sawRecap = false, lockChecked = false;
-  let sawInviteChain = false, sawNextHero = false, sawChoreChain = false, sawChoreSeal = false;
+  let sawInviteChain = false, sawNextHero = false, sawChoreChain = false, sawChoreSeal = false, sawReveal = false;
   const whoSeq = [];
   while (guard++ < 60) {
     if ($('ov-sub').style.display !== 'none') { click($('sub-ok')); continue; }
     if (!ovOpen()) break; // 汇总「进入下一旬」点完关闭
-    if (body().querySelector('.ending')) return { ending: true, sawDice, sawConsequence, sawRecap, whoSeq, sawInviteChain, sawNextHero, sawChoreChain, sawChoreSeal };
+    if (body().querySelector('.ending')) return { ending: true, sawDice, sawConsequence, sawRecap, whoSeq, sawInviteChain, sawNextHero, sawChoreChain, sawChoreSeal, sawReveal };
     // 演出锁断言（只查一次）：掷骰/后果卡期间×隐藏，点×不关（汇总阶段已解锁，跳过）
     if (!lockChecked && !body().querySelector('.recap-row') && (body().querySelector('.dice-stage') || body().querySelector('#btn-next'))) {
       lockChecked = true;
@@ -247,11 +265,13 @@ async function playSettle() {
       sawConsequence = true; // ignore/miss 后果卡
     }
     if (next.textContent.includes('接着请')) sawInviteChain = true;
+    // v0.8.5 探明揭示：结算演出里出现好汉卡即身份已揭
+    if (body().querySelector('.hero-card') && /访明白了|说动了|身份已揭|打探清楚/.test(body().textContent)) sawReveal = true;
     if (next.textContent.includes('下一桩')) sawChoreChain = true;
     if (next.textContent.includes('下一位')) sawNextHero = true;
     click(next);
   }
-  return { ending: false, sawDice, sawConsequence, sawRecap, whoSeq, sawInviteChain, sawNextHero, sawChoreChain, sawChoreSeal };
+  return { ending: false, sawDice, sawConsequence, sawRecap, whoSeq, sawInviteChain, sawNextHero, sawChoreChain, sawChoreSeal, sawReveal };
 }
 
 (async () => {
@@ -285,7 +305,7 @@ try {
   ok($('btn-action').textContent.includes('先去决了'), '章回未决时主按钮点名章回（实际：' + $('btn-action').textContent + '）');
 
   let reachedEnding = false, anyDice = false, anyConsequence = false, anyRecap = false;
-  let allWho = [], anyInviteChain = false, anyNextHero = false, anyChoreChain = false, anyChoreSeal = false;
+  let allWho = [], anyInviteChain = false, anyNextHero = false, anyChoreChain = false, anyChoreSeal = false, anyReveal = false;
   for (let xun = 1; xun <= 3; xun++) {
     console.log('\n—— 第' + xun + '旬 ——');
     // 章回未决时结算走引导（aria-disabled，仅第1旬验证）
@@ -327,6 +347,7 @@ try {
     anyNextHero = anyNextHero || r.sawNextHero;
     anyChoreChain = anyChoreChain || r.sawChoreChain;
     anyChoreSeal = anyChoreSeal || r.sawChoreSeal;
+    anyReveal = anyReveal || r.sawReveal;
     if (r.ending) { reachedEnding = true; break; }
     ok(!ovOpen(), '汇总结算后进入下一旬布防');
     ok($('map-nodes').querySelectorAll('[data-spot]').length >= 5, '新旬伪地图已重挂光点');
@@ -345,6 +366,9 @@ try {
   ok(choreEmptyChecked, '无庄客时加号与「拨人做事」均disabled（已验）');
   ok(anyChoreChain, '杂务演出逐子项推进（「下一桩」串接）');
   ok(anyChoreSeal, '旬末汇总含「杂」印章');
+  // v0.8.5 传闻信息分层
+  ok(rumorFogChecked, '未探明传闻「迷雾态」界面已验（通用渠道文案，零剧透）');
+  ok(anyReveal, '探明后结算演出揭示身份（好汉卡+揭示判词）');
 
   // 结局后主界面功能仍可查
   click($('ov-close'));

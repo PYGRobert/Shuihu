@@ -210,6 +210,62 @@ console.log('\n—— 传闻一站式·每人独立判定用例（v0.8.2） —�
   }
 }
 
+console.log('\n—— 传闻信息分层用例（v0.8.5：未探明只给通用渠道，不剧透是谁） ——');
+{
+  // 每条传闻的身份特征词：未探明阶段一律不得出现在 标题/正文/说明/评估 中
+  const LEAK = {
+    wuyong: ['吴用', '学究', '加亮', '智多星', '诸葛'],
+    gongsun: ['公孙', '道士', '入云龙', '松文', '剑'],
+    songjiang: ['宋江', '押司', '及时雨', '呼保义'],
+    ruans: ['阮', '石碣', '三条汉子', '小二', '小五', '小七'],
+    likui: ['李逵', '黑旋风', '板斧', '黑凛凛', '沂州'],
+  };
+  const allNames = Object.values(D.HEROES).map(h => h.name);
+  let leaked = 0, titled = 0, revealed = 0, hintOk = 0;
+  D.WINDOWS.forEach((w, i) => {
+    const g = E.newGame(7);
+    g.xun = 9;
+    g.windows.forEach((x, j) => { x.state = j === i ? 'open' : 'left'; x.cooldownUntil = 0; });
+    E.startXun(g);
+    const sp = g.spots.find(s => s.kind === 'rumor' && s.winIdx === i);
+    if (!sp) { leaked++; console.error('  ✘ ' + w.hero + ' 未挂图'); return; }
+    const blob = sp.data.title + sp.data.text + sp.data.note + (sp.data.hint || '');
+    const hit = LEAK[w.hero].filter(n => blob.includes(n)).concat(allNames.filter(n => blob.includes(n)));
+    if (hit.length) { leaked++; console.error('  ✘ ' + w.hero + ' 未探明剧透：' + hit.join('/')); }
+    if (sp.data.title === w.source) titled++;
+    if (sp.data.hint === null || sp.data.hint === undefined) hintOk++;
+    // 探明后必须揭身份 + 给评估
+    g.windows[i].state = 'scouted'; E.startXun(g);
+    const sp2 = g.spots.find(s => s.kind === 'rumor' && s.winIdx === i);
+    // 三阮为组合单位（name='三阮'，揭示写'阮氏三雄'），故按绰号判定揭示
+    if (sp2 && sp2.data.text.includes(D.HEROES[w.hero].nickname) && sp2.data.hint === w.hint) revealed++;
+  });
+  assert(leaked === 0, '5条传闻未探明文案零剧透（不含姓名/绰号/特征/引荐人）');
+  assert(titled === D.WINDOWS.length, '未探明标题＝通用渠道名（酒肆闲谈/茶坊耳语/官场风声/渔家闲话/江湖传闻）');
+  assert(hintOk === D.WINDOWS.length, '未探明不给人物评估（hint=null）');
+  assert(revealed === D.WINDOWS.length, '探明后揭示真实姓名+一句话评估（hint）');
+  assert(D.WINDOWS.every(w => w.reveal && w.reveal.includes(D.HEROES[w.hero].nickname)), '每条均配 reveal 揭示文案（含绰号）');
+  // 通用渠道描述必须表达「可派人打探联系」的意图
+  assert(D.WINDOWS.every(w => /打听|听着|去走一趟|去接|引荐/.test(w.text)), '未探明文案含「可派人打探」的行动指向');
+  // 门槛不得在未探明阶段拦截（否则报错文案提前剧透访的是谁）
+  {
+    const g = E.newGame(7);
+    g.xun = 9;
+    const ri = D.WINDOWS.findIndex(w => w.hero === 'ruans'); // 需吴用引荐 + 好感≥50
+    g.windows.forEach((x, j) => { x.state = j === ri ? 'open' : 'left'; x.cooldownUntil = 0; });
+    E.startXun(g);
+    const sp = g.spots.find(s => s.kind === 'rumor' && s.winIdx === ri);
+    const errOpen = E.validateAssign(g, sp, ['chaogai']);
+    assert(!errOpen, '未探明：引荐/好感门槛不拦截打探（避免报错剧透）');
+    g.windows[ri].state = 'scouted'; E.startXun(g);
+    const sp2 = g.spots.find(s => s.kind === 'rumor' && s.winIdx === ri);
+    const errScouted = E.validateAssign(g, sp2, ['chaogai']);
+    assert(!!errScouted && errScouted.includes('引荐'), '探明后：引荐硬门槛生效（' + errScouted + '）');
+    assert(sp2.data.note.includes('吴用'), '探明后说明里才出现引荐人');
+    assert(!sp.data.note.includes('吴用'), '未探明说明里不出现引荐人');
+  }
+}
+
 console.log('\n—— 点位可点性用例（v0.8.4 语义落位 + 真实签盒） ——');
 {
   // 地名签占位：按 style.css .place 真实盒模型推算（原手估偏小会漏判压签）
