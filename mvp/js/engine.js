@@ -1,5 +1,6 @@
 /* 梁山客星 MVP · 引擎层（纯逻辑，无DOM依赖，node可加载）
  * R3：布防制——一旬=一个并行布防阶段。
+ * v0.8.4：传闻探请统一人脉；纯人力杂务合并为 chore 复合点（alloc 按子项分庄客，逐项掷骰）。
  * v0.8.2：传闻每人独立判定（三国志式，各掷各的探/请骰，一人请成即成）；运势→人脉（贵人相助重骰）；
  *   多传闻光点错位（修同坐标覆盖）。v0.8.1：传闻一站式常驻（探+请一次执行，过月才散），同脾气软门槛（请DC+4）。
  *   人力/乡勇分离（庄客干杂务+1，乡勇跟打斗+2，10庄客训1乡勇）；
@@ -9,7 +10,7 @@
 'use strict';
 (function (root) {
   const D = (typeof require !== 'undefined') ? require('./data.js') : root.DATA;
-  const { HEROES, WINDOWS, EVENTS, STATIONS, MAINLINE, ENDINGS, CFG, ALIEN_EVENT } = D;
+  const { HEROES, WINDOWS, EVENTS, STATIONS, CHORES, MAINLINE, ENDINGS, CFG, ALIEN_EVENT } = D;
 
   function makeRng(seed) {
     let s = seed >>> 0;
@@ -137,14 +138,14 @@
     return { win, prof, d1, t1, d2, t2, rerolled };
   }
 
-  /* —— 传闻一站式检定（v0.8.2 三国志式）：每人独立掷自己的探骰+请骰，一人请成即成 —— */
+  /* —— 传闻检定（v0.8.4）：每人独立掷探骰+请骰，两道均看人脉，一人请成即成 —— */
   function rumorProfile(g, w, ids) {
     const h = HEROES[w.hero];
     const needScout = w.state !== 'scouted';
     const perHero = ids.filter(id => !isLabor(id)).map(id => {
       const hero = g.heroes[id];
       const mismatch = Math.abs(hero.anchor - h.anchor) > CFG.inviteAxisDist;
-      const scoutProf = diceProfile(g, { key: 'shen', dc: CFG.scoutDc, tags: CFG.scoutTags }, [id]);
+      const scoutProf = diceProfile(g, { key: 'yun', dc: CFG.scoutDc, tags: CFG.scoutTags }, [id]);
       const inviteDc = CFG.inviteDc + (mismatch ? CFG.inviteMismatchPenalty : 0);
       const inviteProf = diceProfile(g, { key: 'yun', dc: inviteDc, tags: [h.tag] }, [id]);
       const pScout = needScout ? scoutProf.total / 100 : 1;
@@ -161,7 +162,7 @@
       const hero = g.heroes[id];
       const mismatch = Math.abs(hero.anchor - h.anchor) > CFG.inviteAxisDist;
       const inviteDc = CFG.inviteDc + (mismatch ? CFG.inviteMismatchPenalty : 0);
-      const scout = needScout ? rollDice(g, { key: 'shen', dc: CFG.scoutDc, tags: CFG.scoutTags }, [id]) : null;
+      const scout = needScout ? rollDice(g, { key: 'yun', dc: CFG.scoutDc, tags: CFG.scoutTags }, [id]) : null;
       const canInvite = !needScout || scout.win;
       const invite = canInvite ? rollDice(g, { key: 'yun', dc: inviteDc, tags: [h.tag] }, [id]) : null;
       const success = canInvite && invite.win;
@@ -231,6 +232,8 @@
     const main = MAINLINE.find(m => m.xun === g.xun && !g.flags['main_' + m.xun]);
     if (main) g.spots.push({ uid: uid++, kind: 'main', data: main, assigned: [], resolved: false });
     STATIONS.forEach(s => g.spots.push({ uid: uid++, kind: 'station', data: s, assigned: [], resolved: false, costPaid: 0 }));
+    // 庄上杂务（v0.8.4）：纯人力活计合并一个复合点，子项各自分人各自结算
+    g.spots.push({ uid: uid++, kind: 'chore', data: CHORES, assigned: [], resolved: false, costPaid: 0, alloc: CHORES.sub.map(() => 0) });
     const pool = EVENTS.slice();
     for (let i = 0; i < CFG.eventsPerXun && pool.length; i++) {
       const idx = Math.floor(g._rng() * pool.length);
@@ -245,10 +248,9 @@
       g.spots.push({ uid: uid++, kind: 'event', data, assigned: [], resolved: false, alien: true, costPaid: 0 });
     }
     // 传闻常驻点位（v0.8.1一站式）：open未探明 / scouted已探明只请，金色光点挂庄门
-    // v0.8.3：4槽水平带布局（与全部点位统一求解，最小中心距50px>44热区），已探明者优先占首槽
-    // 槽位上限4：同屏点数受控，多余的传闻排队等位（不丢，仍持久保留）
+    // v0.8.4：4槽按底图语义落位（官道路亭／南路茶坊／水泊渔家／水泊西岸），与全部点位统一求解，最小中心距50px>44热区
     const rumorPos = [
-      { x: 52, y: 63 }, { x: 66, y: 74 }, { x: 20, y: 52 }, { x: 14, y: 63 },
+      { x: 57, y: 72 }, { x: 72, y: 72 }, { x: 46, y: 84 }, { x: 14, y: 69 },
     ];
     const rumorWins = g.windows.map((w, wi) => ({ w, wi }))
       .filter(x => x.w.state === 'open' || x.w.state === 'scouted')
@@ -269,19 +271,19 @@
   }
   function spotEv(g, sp) { return sp.kind === 'main' ? climaxPlan(g, sp.data) : sp.data; }
 
-  /* 传闻点位数据（v0.8.1一站式常驻，open未探明/scouted已探明） */
+  /* 传闻点位数据（v0.8.4：标题＝消息来源；探请统一人脉检定） */
   function rumorSpotData(w) {
     const h = HEROES[w.hero];
     const scouted = w.state === 'scouted';
-    return { id: 'rumor_' + w.hero, title: scouted ? '相请·' + h.nickname : '江湖传闻', kind: '传闻',
-      pos: { x: 66, y: 49 }, key: 'shen', dc: CFG.scoutDc, tags: CFG.scoutTags, max: 2, labor: 0, braves: 0, cost: 0,
+    return { id: 'rumor_' + w.hero, title: scouted ? '相请·' + h.nickname : (w.source || '江湖传闻'), kind: '传闻',
+      pos: { x: 66, y: 49 }, key: 'yun', dc: CFG.scoutDc, tags: CFG.scoutTags, max: 2, labor: 0, braves: 0, cost: 0,
       hero: w.hero, anchor: h.anchor, referrer: w.referrer, rumor: true, scouted,
       text: scouted
-        ? '已探明来路：' + h.name + '（' + h.nickname + '）。再派个好汉去相请，话投机才肯上山。'
+        ? '打探清楚了：' + h.name + '（' + h.nickname + '）。人还在外头，再派个好汉去相请，话投机才肯上山。'
         : w.text,
       note: scouted
         ? '只请一道骰（人脉DC' + CFG.inviteDc + '）。每人独立判定。' + (w.referrer ? '需' + HEROES[w.referrer].name + '引荐。' : '')
-        : '一次派驻，每人独立先探（身手）后请（人脉），一人请成即成。探明后若请不成，下旬可再派。过月才散。' + (w.referrer ? '需' + HEROES[w.referrer].name + '引荐。' : '') };
+        : '一次派驻，每人独立先探后请，两道都看人脉。一人请成即成；探明后若请不成，下旬可再派。过月才散。' + (w.referrer ? '需' + HEROES[w.referrer].name + '引荐。' : '') };
   }
 
   /* —— 章回抉择（不占派遣） —— */
@@ -299,6 +301,59 @@
     sp.resolved = true;
     pushLog(g, '【主线】' + sp.data.title + '：' + opt.label);
     return { ok: true, opt };
+  }
+
+  /* —— 庄上杂务（v0.8.4）：按子项分配庄客数，加减号操作 —— */
+  function choreTotal(sp) { return (sp.alloc || []).reduce((s, n) => s + n, 0); }
+  /* 把 alloc 展开成具体庄客 id：优先用空闲庄客，保证一旬不兼差 */
+  function choreIds(g, sp, alloc) {
+    const busy = busyHeroes(g);
+    const free = laborIds(g).filter(id => !isBrave(g, id) && (!busy.has(id) || sp.assigned.includes(id)));
+    const need = (alloc || sp.alloc).reduce((s, n) => s + n, 0);
+    return free.slice(0, need);
+  }
+  function choreSubIds(g, sp) {
+    const ids = choreIds(g, sp);
+    const out = []; let k = 0;
+    (sp.alloc || []).forEach(n => { out.push(ids.slice(k, k + n)); k += n; });
+    return out;
+  }
+  function validateChore(g, sp, alloc) {
+    const total = alloc.reduce((s, n) => s + n, 0);
+    if (!total) return '至少拨一名庄客';
+    for (let i = 0; i < alloc.length; i++) {
+      if (alloc[i] < 0) return '人数不能为负';
+      if (alloc[i] > (sp.data.sub[i].labor || 0)) return sp.data.sub[i].title + '最多' + sp.data.sub[i].labor + '名庄客';
+    }
+    const busy = busyHeroes(g);
+    const freeMen = laborIds(g).filter(id => !isBrave(g, id) && (!busy.has(id) || sp.assigned.includes(id))).length;
+    if (total > freeMen) return '空闲庄客不足（可用' + freeMen + '名）';
+    return null;
+  }
+  /* 各子项成功率预览（独立 d6 + 庄客助手） */
+  function choreProfile(g, sp, alloc) {
+    const a = alloc || sp.alloc || [];
+    const ids = choreIds(g, sp, a);
+    let k = 0;
+    return sp.data.sub.map((sub, i) => {
+      const n = a[i] || 0;
+      const subIds = ids.slice(k, k + n); k += n;
+      const prof = n ? diceProfile(g, sub, subIds) : null;
+      return { id: sub.id, title: sub.title, n, prof, total: prof ? prof.total : 0,
+        win: sub.win, lose: sub.lose };
+    });
+  }
+  function assignChore(g, uid, alloc) {
+    const sp = spotById(g, uid);
+    if (!sp || sp.kind !== 'chore' || sp.resolved) return { error: '点位不可派' };
+    const err = validateChore(g, sp, alloc);
+    if (err) return { error: err };
+    unassign(g, uid);
+    const ids = choreIds(g, sp, alloc);
+    sp.alloc = alloc.slice();
+    sp.assigned = ids;
+    pushLog(g, '【布防】' + sp.data.title + '：' + sp.data.sub.map((s, i) => s.title + (alloc[i] || 0) + '人').join('、'));
+    return { ok: true };
   }
 
   /* —— 布防：派人/撤人 —— */
@@ -355,6 +410,7 @@
     sp.assigned.forEach(id => { if (!isLabor(id)) g.prestigeUsed -= effectiveCost(g, id); });
     g.grain += refund; sp.costPaid = 0;
     sp.assigned = [];
+    if (sp.alloc) sp.alloc = sp.alloc.map(() => 0); /* v0.8.4 杂务：撤回即人数归零 */
     return { ok: true, refund };
   }
 
@@ -414,16 +470,44 @@
           results.push({ spot: sp, type: 'miss', text: '黄泥冈无人举事，生辰纲从眼皮底下过去了。江湖上传为笑谈。' });
           pushLog(g, '【黄泥冈】无人举事，错过生辰纲。');
         }
+        if (sp.kind === 'chore') {
+          results.push({ spot: sp, type: 'chore', win: false, subs: [], text: '没拨人手，庄墙没修，鱼也没打。', delta: {}, acc: [] });
+          pushLog(g, '【' + sp.data.title + '】没拨人手，一旬无进项。');
+          sp.resolved = true;
+        }
         // 常驻/传闻无人：无产出（传闻过旬不散，scouted/open保留至月末）
         continue;
       }
       const ids = sp.assigned;
+      // 庄上杂务（v0.8.4）：逐子项独立掷骰结算，汇总一条结果
+      if (sp.kind === 'chore') {
+        const subIds = choreSubIds(g, sp);
+        const before0 = { grain: g.grain, prestige: g.prestige, axis: g.axis };
+        const subs = [];
+        sp.data.sub.forEach((sub, i) => {
+          const list = subIds[i] || [];
+          if (!list.length) { subs.push({ id: sub.id, title: sub.title, n: 0, skipped: true }); return; }
+          const roll = rollDice(g, sub, list);
+          const out = roll.win ? sub.win : sub.lose;
+          g.grain += out.grain || 0;
+          g.axis = clampAxis(g.axis + (out.axis || 0));
+          g.prestige += out.prestige || 0;
+          subs.push({ id: sub.id, title: sub.title, n: list.length, roll, win: roll.win,
+            text: roll.win ? sub.winText : sub.loseText, grain: out.grain || 0 });
+        });
+        const done = subs.filter(s => !s.skipped);
+        const delta = { grain: g.grain - before0.grain, prestige: g.prestige - before0.prestige, axis: g.axis - before0.axis };
+        const text = done.map(s => s.title + '：' + s.text).join(' ') || '庄客们歇了一旬。';
+        results.push({ spot: sp, type: 'chore', win: done.some(s => s.win), subs, text, delta, acc: [] });
+        pushLog(g, '【' + sp.data.title + '】' + text);
+        sp.resolved = true; continue;
+      }
       // 传闻一站式（v0.8.2）：每人独立探→请，一人请成即成；探成请败持久可再派
       if (sp.kind === 'rumor') {
         const w = g.windows[sp.winIdx];
         const rr = rollRumor(g, w, ids);
         const h = HEROES[w.hero];
-        const acc = favorAccount(g, { key: 'shen', favorKind: 'spy' }, ids);
+        const acc = favorAccount(g, { key: 'yun', favorKind: 'spy' }, ids);
         applyFavor(g, acc);
         ids.forEach(id => { if (!isLabor(id)) g.heroes[id].stamina = Math.max(0, g.heroes[id].stamina - 1); });
         let text, scoutedNow = false;
@@ -433,9 +517,9 @@
           const winner = rr.perHero.find(x => x.success);
           text = winner.name + '说动了' + h.name + '，慨然上山，入伙聚义！';
         } else if (rr.needScout && !rr.anyScout) {
-          text = '没探出虚实，那传闻仍是个谜。过月才散，下旬可再派人探。';
+          text = '托人打听了一圈，没问出虚实，那传闻仍是个谜。过月才散，下旬可再派人探。';
         } else {
-          text = '探明了来路，却话不投机，' + h.name + '婉拒了。身份已揭，下旬可再派同脾气之人去请。';
+          text = '打探清楚了，去请却话不投机，' + h.name + '婉拒了。身份已揭，下旬可再派同脾气之人去请。';
         }
         results.push({ spot: sp, type: 'rumor', win: rr.win, rumor: rr, acc, text, scoutedNow,
           delta: {}, hero: w.hero });
@@ -543,7 +627,8 @@
   const API = { newGame, startXun, spotById, spotEv, climaxPlan, resolveMain, assign, unassign, validateAssign,
     settleXun, passRecruit, recruitLabor, joinHero, successCalc, diceProfile, rollDice, rumorProfile, rollRumor,
     effectiveCost, budgetLeft, busyHeroes, freeHeroes, favorAccount, makeRng, laborIds, isLabor, isBrave, laborPool,
-    addLabor, trainBrave, unitName, unitAttr, spotCost, bumpFavor };
+    addLabor, trainBrave, unitName, unitAttr, spotCost, bumpFavor,
+    choreTotal, choreIds, choreSubIds, validateChore, choreProfile, assignChore };
   if (typeof module !== 'undefined') module.exports = API;
   root.ENGINE = API;
 })(typeof window !== 'undefined' ? window : globalThis);

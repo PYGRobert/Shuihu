@@ -76,14 +76,14 @@
     wireMap();
   }
 
-  const KIND_LABEL = { station: '常驻', event: '随机', main: '章回', rumor: '传闻' };
+  const KIND_LABEL = { station: '常驻', event: '随机', main: '章回', rumor: '传闻', chore: '杂务' };
   function renderMap() {
     $('map-nodes').innerHTML = g.spots.map(sp => {
       const isChoice = sp.kind === 'main' && sp.data.kind !== 'climax';
       const urgent = !sp.resolved && !sp.assigned.length &&
         (sp.kind === 'event' || sp.kind === 'rumor' || (sp.kind === 'main' && !isChoice));
       const pos = sp.data.pos || { x: 50, y: 50 };
-      const cls = sp.kind === 'rumor' ? 'rumor' : sp.kind;
+      const cls = sp.kind === 'rumor' ? 'rumor' : sp.kind === 'chore' ? 'chore' : sp.kind;
       return '<button class="node ' + cls + (sp.resolved ? ' done' : '') + (urgent ? ' urgent' : '') +
         '" data-spot="' + sp.uid + '" style="left:' + pos.x + '%;top:' + pos.y + '%" aria-label="' + sp.data.title + '">' +
         '<span class="node-core"></span>' +
@@ -162,11 +162,65 @@
           '<button class="opt primary" id="btn-back">返回庄上</button>');
         $('btn-back').onclick = () => { closeOv(); render(); };
       } else showMainChoice(sp);
+    } else if (sp.kind === 'chore') {
+      choreAlloc = (sp.alloc || sp.data.sub.map(() => 0)).slice();
+      renderChore();
+      $('ov-main').style.display = 'flex';
     } else {
       sel = sp.assigned.slice();
       renderAssign();
       $('ov-main').style.display = 'flex';
     }
+  }
+
+  /* —— 庄上杂务面板（v0.8.4）：加减号拨庄客，不选好汉 —— */
+  let choreAlloc = [];
+  function renderChore() {
+    const sp = curSpot;
+    const busy = E.busyHeroes(g);
+    const freeMen = E.laborIds(g).filter(id => !E.isBrave(g, id) && (!busy.has(id) || sp.assigned.includes(id))).length;
+    const used = choreAlloc.reduce((s, n) => s + n, 0);
+    const left = freeMen - used;
+    const prof = E.choreProfile(g, sp, choreAlloc);
+    const err = used ? E.validateChore(g, sp, choreAlloc) : null;
+    $('ov-title').textContent = '常驻 · ' + sp.data.title;
+    const rows = sp.data.sub.map((sub, i) => {
+      const n = choreAlloc[i] || 0, p = prof[i];
+      const canAdd = n < (sub.labor || 0) && left > 0;
+      return '<div class="chore-item">' +
+        '<div class="chore-head"><b>' + sub.title + '</b>' +
+        '<span class="chore-rate">' + (n ? '成 <b>' + p.total + '%</b>' : '<span class="muted">未拨人</span>') + '</span></div>' +
+        '<small class="chore-desc">' + sub.text + '</small>' +
+        '<div class="chore-ctrl">' +
+        '<button class="step-btn" data-chore-minus="' + i + '"' + (n <= 0 ? ' disabled' : '') + ' aria-label="减少' + sub.title + '人手">−</button>' +
+        '<span class="chore-n"><b>' + n + '</b><small>/' + (sub.labor || 0) + '人</small></span>' +
+        '<button class="step-btn" data-chore-plus="' + i + '"' + (canAdd ? '' : ' disabled') + ' aria-label="增加' + sub.title + '人手">＋</button>' +
+        '<span class="chore-out">' + (n ? '成 银+' + sub.win.grain + ' · 败 银+' + sub.lose.grain : '掷 d6+' + n + ' ≥ ' + sub.dc) + '</span>' +
+        '</div></div>';
+    }).join('');
+    $('ov-body').innerHTML =
+      '<p class="story">' + sp.data.text + '<br><small>' + sp.data.note + '</small></p>' +
+      '<div class="chore-pool">空闲庄客 <b>' + left + '</b> / ' + freeMen + ' 名' +
+      (used ? '　已拨 ' + used + ' 名' : '') + '</div>' +
+      rows +
+      (err ? '<div class="err">' + err + '</div>' : '') +
+      '<button class="opt primary" id="btn-chore"' + (!used || err ? ' disabled' : '') + '>拨人做事' + (used ? '（' + used + '名庄客）' : '') + '</button>' +
+      (sp.assigned.length ? '<button class="opt ghost" id="btn-chore-clear">撤回人手</button>' : '') +
+      '<button class="opt ghost" id="btn-back">返回舆图</button>';
+    $('ov-body').querySelectorAll('[data-chore-plus]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.chorePlus; choreAlloc[i] = (choreAlloc[i] || 0) + 1; buzz(8); renderChore();
+    });
+    $('ov-body').querySelectorAll('[data-chore-minus]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.choreMinus; choreAlloc[i] = Math.max(0, (choreAlloc[i] || 0) - 1); buzz(8); renderChore();
+    });
+    $('btn-chore').onclick = () => {
+      const r = E.assignChore(g, sp.uid, choreAlloc);
+      if (r.error) { renderChore(); return; }
+      buzz(15); closeOv(); render();
+    };
+    const cl = $('btn-chore-clear');
+    if (cl) cl.onclick = () => { E.unassign(g, sp.uid); sp.alloc = sp.data.sub.map(() => 0); choreAlloc = sp.alloc.slice(); renderChore(); };
+    $('btn-back').onclick = () => { closeOv(); render(); };
   }
 
   function showMainChoice(sp) {
@@ -220,7 +274,7 @@
       const on = sel.includes(id);
       const elsewhere = busy.has(id) && !sp.assigned.includes(id);
       const isLead = prof && prof.leader === id;
-      const attrKey = isRumor ? (rp && rp.needScout ? 'shen' : 'yun') : (ev.key || 'yong');
+      const attrKey = isRumor ? 'yun' : (ev.key || 'yong');
       return '<button class="hero-chip' + (on ? ' on' : '') + (elsewhere ? ' dim' : '') + '" data-hero="' + id + '"' + (elsewhere ? ' disabled' : '') + '>' +
         (elsewhere ? '<span class="out-badge">在外</span>' : '') +
         (h.attrs.yun >= D.CFG.rerollYun ? '<span class="fu-badge" title="贵人相助">贵</span>' : '') +
@@ -251,7 +305,7 @@
       needRow + rumorRow +
       '<div class="rate">' + (isRumor
         ? (sel.length ? '<span class="muted">一次派驻，探请两道骰（见上）</span> <span class="link" id="rate-detail">骰账 ›</span>'
-          : '<span class="muted">点选好汉（最多' + (sp.data.max || 3) + '人）· 探看身手 · 请看人脉</span>')
+          : '<span class="muted">点选好汉（最多' + (sp.data.max || 3) + '人）· 打探与相请都看人脉</span>')
         : prof
         ? (sp.data.noRoll ? '花银即成 <b>全员好感+' + D.CFG.feastFavor + '</b>'
           : '成功率 <b>' + prof.total + '%</b> <small>d' + prof.sides + '+' + prof.bonus + ' ≥ ' + prof.dc + (prof.reroll ? ' · 贵人相助' : '') + '</small> <span class="link" id="rate-detail">骰账 ›</span>')
@@ -291,7 +345,7 @@
         };
         const blocks = rp2.perHero.map(h =>
           '<div class="rumor-steps"><b>' + h.name + '</b>　单人请成 <b>' + Math.round(h.pSuccess * 100) + '%</b>' +
-          '<br>' + (rp2.needScout ? one('① 探（身手）', h.scoutProf) : '① 探：已探明，免骰') +
+          '<br>' + (rp2.needScout ? one('① 探（人脉）', h.scoutProf) : '① 探：已探明，免骰') +
           '<br>' + one('② 请（人脉）', h.inviteProf) +
           (h.mismatch ? '<br><span class="chain">脾气不合：请DC+' + D.CFG.inviteMismatchPenalty + '</span>' : '') +
           '</div>').join('');
@@ -315,10 +369,10 @@
     };
     const fd = $('favor-detail'); if (fd) fd.onclick = () => {
       if (sp.data.noRoll) { openSub('好感账 · 酒宴', '<div class="sum">全员好感 +' + D.CFG.feastFavor + '（在寨' + g.roster.length + '人）</div>'); return; }
-      const acc = E.favorAccount(g, isRumor ? { key: 'shen', favorKind: 'spy' } : ev, sel);
+      const acc = E.favorAccount(g, isRumor ? { key: 'yun', favorKind: 'spy' } : ev, sel);
       openSub('好感账（派出×2）',
         '<div class="sum">' + (acc.length ? acc.map(a => a.name + ' ' + (a.delta >= 0 ? '+' : '') + a.delta).join('<br>') : '庄客乡勇无喜恶，不计好感') + '</div>' +
-        '<p class="story"><small>' + (isRumor ? '探请按打探消息计喜恶。' : '') + '顺其性格加倍开心，逆其性格加倍恼火。</small></p>');
+        '<p class="story"><small>' + (isRumor ? '打探与相请都按打探消息计喜恶。' : '') + '顺其性格加倍开心，逆其性格加倍恼火。</small></p>');
     };
     const rpPass = $('rumor-pass'); if (rpPass) rpPass.onclick = () => {
       E.passRecruit(g, sp.winIdx);
@@ -357,6 +411,9 @@
     } else if (res.type === 'rumor') {
       openOv('传闻 · ' + res.spot.data.title, '');
       playRumor(res, next);
+    } else if (res.type === 'chore') {
+      openOv('杂务 · ' + res.spot.data.title, '');
+      playChore(res, next);
     } else if (res.type === 'feast') {
       openOv('常驻 · ' + res.spot.data.title,
         '<div class="verdict win">开席</div>' +
@@ -370,6 +427,35 @@
         '<button class="opt primary" id="btn-next">下一处 ›</button>');
       $('btn-next').onclick = next;
     }
+  }
+
+  /* 杂务演出（v0.8.4）：逐子项掷骰，末位汇总进项 */
+  function playChore(res, next) {
+    const done = (res.subs || []).filter(s => !s.skipped);
+    const summary = '<div class="verdict ' + (res.win ? 'win' : 'lose') + '">' + (res.win ? '有进项' : '收成薄') + '</div>' +
+      fxChips(res.delta) +
+      (done.length ? '<div class="sum">' + done.map(s => s.title + '（' + s.n + '人）' + (s.win ? '成' : '败') + ' 银+' + s.grain).join('<br>') + '</div>' : '') +
+      '<p class="story">' + res.text + '</p>';
+    if (!done.length) {
+      $('ov-body').innerHTML = summary + '<button class="opt primary" id="btn-next">下一处 ›</button>';
+      $('btn-next').onclick = next;
+      return;
+    }
+    const playStep = (i) => {
+      if (i >= done.length) {
+        $('ov-title').textContent = '杂务 · ' + res.spot.data.title;
+        $('ov-body').innerHTML = summary + '<button class="opt primary" id="btn-next">下一处 ›</button>';
+        $('btn-next').onclick = next;
+        return;
+      }
+      const s = done[i], last = i === done.length - 1;
+      $('ov-title').textContent = '杂务 · ' + s.title + '（' + (i + 1) + '/' + done.length + '）';
+      const mini = '<div class="rumor-who">' + s.title + ' · ' + s.n + '名庄客</div>' +
+        '<div class="verdict ' + (s.win ? 'win' : 'lose') + '">' + (s.win ? '办妥了' : '将就着') + '</div>' +
+        '<p class="story">' + s.text + '</p>';
+      diceSequence(s.roll, mini + (last ? summary : ''), () => playStep(i + 1), last ? '下一处 ›' : '下一桩 ›');
+    };
+    playStep(0);
   }
 
   /* 传闻演出（v0.8.2 三国志式）：逐人独立掷探骰→（探成）请骰，末位给总判词 */
@@ -452,9 +538,9 @@
   let lastResults = [];
   function recapRow(results) {
     return '<div class="recap-row">' + results.map((r, i) => {
-      const decided = r.type === 'roll' || r.type === 'feast' || r.type === 'rumor';
+      const decided = r.type === 'roll' || r.type === 'feast' || r.type === 'rumor' || r.type === 'chore';
       const cls = decided ? (r.win ? 'win' : 'lose') : 'empty';
-      const ch = r.type === 'feast' ? '宴' : r.type === 'rumor' ? (r.win ? '请' : '探') : (r.type === 'roll' ? (r.win ? '成' : '败') : '空');
+      const ch = r.type === 'feast' ? '宴' : r.type === 'chore' ? '杂' : r.type === 'rumor' ? (r.win ? '请' : '探') : (r.type === 'roll' ? (r.win ? '成' : '败') : '空');
       return '<button class="recap-seal ' + cls + '" data-recap="' + i + '" aria-label="' + r.spot.data.title + '">' + ch + '</button>';
     }).join('') + '</div>';
   }

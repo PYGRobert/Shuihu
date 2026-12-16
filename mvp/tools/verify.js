@@ -19,8 +19,11 @@ console.log('—— 布防边界用例 ——');
   const drill = g.spots.find(s => s.data.id === 'drill');
   const feast = g.spots.find(s => s.data.id === 'feast');
   const ev = g.spots.find(s => s.kind === 'event');
-  assert(g.spots.filter(s => s.kind === 'station').length === 6, '常驻点位×6每旬都在（含杂务×2+酒宴）');
-  assert(g.spots.filter(s => s.data.manpowerOnly).length === 2, '杂务点位×2');
+  assert(g.spots.filter(s => s.kind === 'station').length === 4, '常驻好汉点位×4每旬都在（庄务/官府/操练/酒宴）');
+  const choreSp = g.spots.find(s => s.kind === 'chore');
+  assert(!!choreSp && choreSp.data.sub.length === 2, '纯人力杂务合并为1个复合点（含修屋/渔猎2子项）');
+  assert(choreSp.data.sub.every(s => s.manpowerOnly), '杂务子项均为纯人力（不选好汉）');
+  assert(!g.spots.some(s => s.kind === 'station' && s.data.manpowerOnly), '纯人力项不再各占一个常驻点');
   assert(g.spots.filter(s => s.kind === 'event' && !s.alien).length === 2, '随机点位×2');
   assert(!!feast && feast.data.noRoll, '共赏酒宴常驻（noRoll）');
   assert(g.spots.some(s => s.kind === 'main'), '章回点位在图上');
@@ -167,10 +170,19 @@ console.log('\n—— 传闻一站式·每人独立判定用例（v0.8.2） —�
   assert(okAssign.ok, '脾气不合仍可派（软门槛不拒派）');
   const rp2 = E.rumorProfile(g2, g2.windows[0], ['likui']).perHero[0];
   assert(rp2.mismatch && rp2.inviteDc === D.CFG.inviteDc + D.CFG.inviteMismatchPenalty, '脾气不合请DC+4（' + rp2.inviteDc + '）');
-  // 人脉维度：请检定用人脉骰面；贵人相助门槛沿用
+  // 人脉维度（v0.8.4）：探与请两道都用人脉骰面；贵人相助门槛沿用
   assert(D.ATTR_CN.yun === '人脉', '第四维改名：运势→人脉');
   const rp3 = E.rumorProfile(g2, g2.windows[0], ['chaogai']).perHero[0];
   assert(rp3.inviteProf.sides === g2.heroes.chaogai.attrs.yun, '请骰面=请者人脉值（d' + rp3.inviteProf.sides + '）');
+  assert(rp3.scoutProf.sides === g2.heroes.chaogai.attrs.yun, '探骰面=探者人脉值（d' + rp3.scoutProf.sides + '，v0.8.4 由身手改人脉）');
+  assert(rp3.scoutProf.key === 'yun' && rp3.inviteProf.key === 'yun', '探请两道 key 均为 yun');
+  assert(g2.spots.find(s => s.kind === 'rumor').data.key === 'yun', '传闻点位 key=yun（UI属性签据此显示人脉）');
+  // 白胜身手14但人脉12：改人脉后探骰必须是d12而非d14
+  {
+    const rpB = E.rumorProfile(g2, g2.windows[0], ['baisheng']).perHero[0];
+    assert(rpB.scoutProf.sides === 12 && g2.heroes.baisheng.attrs.shen === 14,
+      '白胜探骰d12（人脉）而非d14（身手），口径已统一');
+  }
   assert(rp3.inviteProf.reroll === (g2.heroes.chaogai.attrs.yun >= D.CFG.rerollYun), '贵人相助：人脉≥' + D.CFG.rerollYun + '触发重骰');
   // 过月才散：月末未成传闻过期
   const g3 = E.newGame(31);
@@ -198,28 +210,39 @@ console.log('\n—— 传闻一站式·每人独立判定用例（v0.8.2） —�
   }
 }
 
-console.log('\n—— 点位可点性用例（v0.8.3 水平带布局） ——');
+console.log('\n—— 点位可点性用例（v0.8.4 语义落位 + 真实签盒） ——');
 {
-  // 地名签占位（与 style.css .p-* 对齐）：签半宽/半高 + 热区半径 内不得压点
-  const PLACES = [
-    { n: '水泊', x: 30, y: 76, w: 6, h: 13 }, { n: '州城', x: 87, y: 13, w: 6, h: 13 },
-    { n: '东溪村', x: 88, y: 40, w: 6, h: 13 }, { n: '山脊', x: 6, y: 27, w: 6, h: 13 },
-    { n: '河', x: 24, y: 2, w: 11, h: 5 },
+  // 地名签占位：按 style.css .place 真实盒模型推算（原手估偏小会漏判压签）
+  // vertical-rl: 宽=字号+左右padding2×2+border2；高=字数×(字号+字距3)+上下padding5×2+border2
+  const LABELS = [
+    { n: '郓城县', left: 87, top: 13, chars: 3, fs: 12, vert: true },
+    { n: '东溪村', left: 88, top: 40, chars: 3, fs: 12, vert: true },
+    { n: '黄泥冈', left: 6, top: 27, chars: 3, fs: 12, vert: true },
+    { n: '八百里水泊', left: 30, top: 72, chars: 5, fs: 13, vert: true },
+    { n: '黄河北岸', left: 24, top: 2, chars: 4, fs: 11, vert: false },
   ];
+  function labelBox(l, W, H) {
+    const ls = l.vert ? 3 : 2, pv = l.vert ? 5 : 2, ph = l.vert ? 2 : 6;
+    const w = l.vert ? l.fs + ph * 2 + 2 : l.chars * (l.fs + ls) + ph * 2 + 2;
+    const h = l.vert ? l.chars * (l.fs + ls) + pv * 2 + 2 : l.fs + pv * 2 + 2;
+    return { n: l.n, x0: l.left / 100 * W, y0: l.top / 100 * H,
+      x1: l.left / 100 * W + w + 2, y1: l.top / 100 * H + h + 2 };
+  }
   // 与 ui.updateMapMode 同式：hot = clamp(22, 图宽×0.125, 44)
   const hotOf = w => Math.max(22, Math.min(44, Math.round(w * 0.125)));
   function scan(spots, W, H) {
     const hot = hotOf(W), bad = [], pressed = [];
+    const boxes = LABELS.map(l => labelBox(l, W, H));
     let minD = Infinity;
     spots.forEach((s, i) => {
       const a = s.data.pos;
-      PLACES.forEach(q => {
-        const dx = Math.abs(a.x - q.x) / 100 * W, dy = Math.abs(a.y - q.y) / 100 * H;
-        if (dx < q.w / 100 * W / 2 + hot / 2 && dy < q.h / 100 * H / 2 + hot / 2) pressed.push(s.data.title + '压' + q.n);
+      const X = a.x / 100 * W, Y = a.y / 100 * H;
+      boxes.forEach(b => {
+        if (X + hot / 2 > b.x0 && X - hot / 2 < b.x1 && Y + hot / 2 > b.y0 && Y - hot / 2 < b.y1) pressed.push(s.data.title + '压' + b.n);
       });
       for (let j = i + 1; j < spots.length; j++) {
         const b = spots[j].data.pos;
-        const dx = Math.abs(a.x - b.x) / 100 * W, dy = Math.abs(a.y - b.y) / 100 * H;
+        const dx = Math.abs(X - b.x / 100 * W), dy = Math.abs(Y - b.y / 100 * H);
         minD = Math.min(minD, Math.hypot(dx, dy));
         if (dx < hot && dy < hot) bad.push(s.data.title + '×' + spots[j].data.title);
       }
@@ -266,6 +289,71 @@ console.log('\n—— 点位可点性用例（v0.8.3 水平带布局） ——')
     }
     assert(ok, '传闻同存≤' + D.CFG.rumorSlots + '且全部挂图（无隐形排队）');
   }
+}
+
+console.log('\n—— 庄上杂务用例（v0.8.4 复合点加减号派人） ——');
+{
+  const g = E.newGame(31);
+  E.startXun(g);
+  const cs = g.spots.find(s => s.kind === 'chore');
+  assert(!!cs && cs.alloc.length === 2 && E.choreTotal(cs) === 0, '杂务点初始未拨人（alloc全0）');
+  assert(!!E.assignChore(g, cs.uid, [0, 0]).error, '零人拒派');
+  assert(!!E.assignChore(g, cs.uid, [4, 0]).error, '超单项上限拒派（修屋最多3人）');
+  assert(!!E.assignChore(g, cs.uid, [-1, 1]).error, '负数拒派');
+  // 庄客不足：初始 men=0
+  assert(E.laborIds(g).length === 0, '开局无庄客');
+  assert(!!E.assignChore(g, cs.uid, [1, 0]).error, '空闲庄客不足拒派');
+  g.labor.men = 5;
+  const r = E.assignChore(g, cs.uid, [3, 2]);
+  assert(r.ok && cs.assigned.length === 5 && E.choreTotal(cs) === 5, '拨3修屋+2渔猎=5名庄客');
+  assert(new Set(cs.assigned).size === 5, '同一庄客不兼两子项（id不重复）');
+  const subs = E.choreSubIds(g, cs);
+  assert(subs[0].length === 3 && subs[1].length === 2, '子项切片人数与alloc一致');
+  assert(subs[0].every(id => !subs[1].includes(id)), '两子项人手互不重叠');
+  // 好汉不占：杂务不消耗威望，也不收好汉
+  assert(g.prestigeUsed === 0, '杂务不占威望');
+  const farm = g.spots.find(s => s.data.id === 'farm');
+  E.assign(g, farm.uid, ['liutang']);
+  assert(E.choreTotal(cs) === 5 && cs.assigned.length === 5, '好汉派往别处不影响杂务人手');
+  // 逐项独立成功率：d6+庄客助手，修屋dc5→3人=需2→83%，渔猎dc6→2人=需4→50%
+  const prof = E.choreProfile(g, cs);
+  assert(prof[0].prof.sides === D.CFG.laborDie && prof[0].prof.dc === 5, '修屋掷d6、门槛5');
+  assert(prof[0].total === 83 && prof[1].total === 50, '3人修屋83% / 2人渔猎50%（各掷各的）');
+  assert(prof[0].prof.bonus === 3 && prof[1].prof.bonus === 2, '庄客助手+1/人（无好汉领队）');
+  // 撤回：alloc 归零、人手释放
+  const un = E.unassign(g, cs.uid);
+  assert(un.ok && E.choreTotal(cs) === 0 && cs.assigned.length === 0, '撤回后alloc与assigned均归零');
+  // 改派：换分配不重复占人
+  E.assignChore(g, cs.uid, [1, 1]);
+  assert(cs.assigned.length === 2 && E.choreTotal(cs) === 2, '改派2人（1+1）不累积占用');
+  // 结算：逐子项独立掷骰，汇总一条 chore 结果
+  const ms = g.spots.find(s => s.kind === 'main');
+  if (ms && ms.data.kind !== 'climax') E.resolveMain(g, ms.uid, 0);
+  const before = g.grain;
+  const res = E.settleXun(g);
+  const cr = res.results.find(x => x.type === 'chore');
+  assert(!!cr && cr.subs.length === 2, '结算产出1条杂务结果含2子项');
+  assert(cr.subs.every(s => s.roll && s.n === 1), '两子项各自掷骰（各1人）');
+  assert(cr.subs.every(s => s.roll.d1 >= 1 && s.roll.d1 <= D.CFG.laborDie), '子项骰账保留原始点数d1');
+  assert(cr.delta.grain === cr.subs.reduce((s, x) => s + (x.grain || 0), 0), '杂务汇总进项=逐项之和（+' + cr.delta.grain + '）');
+  assert(cr.subs.every(s => s.text), '每子项各有判词');
+  // 无人：明确提示而非静默
+  const g2 = E.newGame(31);
+  E.startXun(g2);
+  const ms2 = g2.spots.find(s => s.kind === 'main');
+  if (ms2 && ms2.data.kind !== 'climax') E.resolveMain(g2, ms2.uid, 0);
+  const res2 = E.settleXun(g2);
+  const cr2 = res2.results.find(x => x.type === 'chore');
+  assert(!!cr2 && !cr2.win && cr2.text.includes('没拨人手'), '未拨人手有明确提示');
+  // 只拨一项：另一项 skipped，不掷骰
+  const g3 = E.newGame(31);
+  E.startXun(g3);
+  g3.labor.men = 2;
+  E.assignChore(g3, g3.spots.find(s => s.kind === 'chore').uid, [2, 0]);
+  const ms3 = g3.spots.find(s => s.kind === 'main');
+  if (ms3 && ms3.data.kind !== 'climax') E.resolveMain(g3, ms3.uid, 0);
+  const cr3 = E.settleXun(g3).results.find(x => x.type === 'chore');
+  assert(cr3.subs[0].n === 2 && cr3.subs[1].skipped, '未拨人的子项跳过不掷骰');
 }
 
 console.log('\n—— 酒宴/人心/出走用例（v0.8） ——');

@@ -104,6 +104,81 @@ async function assignSpot(uid) {
   if (back) click(back); else click($('ov-close'));
 }
 
+/* 庄上杂务（v0.8.4）：加减号拨庄客，不选好汉。首旬先招庄客再验交互 */
+let choreChecked = false, choreEmptyChecked = false;
+async function assignChore(uid) {
+  const spotBtn = $('map-nodes').querySelector('[data-spot="' + uid + '"]');
+  click(spotBtn);
+  if (!ovOpen()) { errors.push('杂务弹窗未打开 uid=' + uid); return; }
+  ok($('ov-title').textContent.includes('庄上杂务'), '杂务面板标题正确');
+  ok(!body().querySelector('[data-hero]'), '杂务面板不列好汉（只拨庄客）');
+  ok(body().querySelectorAll('.chore-item').length === 2, '两个子项各一行（修庄缮屋/水泊渔猎）');
+  ok(body().querySelectorAll('.step-btn').length === 4, '每子项一对加减号（共4个按钮）');
+  const plus0 = body().querySelector('[data-chore-plus="0"]');
+  const minus0 = body().querySelector('[data-chore-minus="0"]');
+  ok(minus0.disabled, '未拨人时减号disabled');
+  // 无庄客：加号disabled + 明确提示
+  if (!choreEmptyChecked && body().textContent.includes('空闲庄客 0')) {
+    choreEmptyChecked = true;
+    ok(plus0.disabled, '无空闲庄客时加号disabled');
+    ok(body().querySelector('#btn-chore').disabled, '无人可拨时「拨人做事」disabled');
+    // 去人力面板招3名庄客再回来
+    click(body().querySelector('#btn-back'));
+    click($('btn-labor'));
+    for (let i = 0; i < 3; i++) {
+      const hire = body().querySelector('#btn-hire');
+      if (hire && !hire.disabled) click(hire);
+    }
+    ok(body().textContent.includes('庄客 3'), '招募3名庄客');
+    click($('ov-close'));
+    click($('map-nodes').querySelector('[data-spot="' + uid + '"]'));
+  }
+  if (!choreChecked) {
+    choreChecked = true;
+    const p0 = body().querySelector('[data-chore-plus="0"]');
+    const p1 = body().querySelector('[data-chore-plus="1"]');
+    if (p0 && !p0.disabled) {
+      click(p0); click(body().querySelector('[data-chore-plus="0"]'));
+      ok(body().querySelector('.chore-item .chore-n b').textContent === '2', '加号两次 → 修屋2人');
+      ok(body().querySelector('.chore-rate').textContent.includes('%'), '拨人后即时显示成功率');
+      click(body().querySelector('[data-chore-minus="0"]'));
+      ok(body().querySelector('.chore-item .chore-n b').textContent === '1', '减号一次 → 修屋1人');
+      // 单项上限3：连点到顶后加号disabled
+      click(body().querySelector('[data-chore-plus="0"]'));
+      click(body().querySelector('[data-chore-plus="0"]'));
+      ok(body().querySelector('[data-chore-plus="0"]').disabled, '达单项上限3人后加号disabled');
+      // 池子耗尽：修屋占满3人，渔猎加号应disabled
+      ok(body().querySelector('[data-chore-plus="1"]').disabled, '空闲庄客耗尽 → 另一子项加号disabled');
+      ok(body().textContent.includes('空闲庄客 0'), '池子余量实时更新为0');
+      const btn = body().querySelector('#btn-chore');
+      ok(!btn.disabled && btn.textContent.includes('3名庄客'), '「拨人做事（3名庄客）」可点');
+      click(btn);
+      ok(!ovOpen(), '拨人后弹窗关闭回舆图');
+      // 撤回：alloc归零
+      click($('map-nodes').querySelector('[data-spot="' + uid + '"]'));
+      const cl = body().querySelector('#btn-chore-clear');
+      ok(!!cl, '已拨人手时出现「撤回人手」');
+      click(cl);
+      ok(body().querySelector('.chore-item .chore-n b').textContent === '0', '撤回后人数归零');
+      ok(!body().querySelector('#btn-chore-clear'), '撤回后撤回按钮消失');
+      // 重新拨1修屋+1渔猎，供结算验逐项演出
+      click(body().querySelector('[data-chore-plus="0"]'));
+      click(body().querySelector('[data-chore-plus="1"]'));
+      click(body().querySelector('#btn-chore'));
+      return;
+    }
+  }
+  // 后续旬：各拨1人
+  const p0 = body().querySelector('[data-chore-plus="0"]');
+  const p1 = body().querySelector('[data-chore-plus="1"]');
+  if (p0 && !p0.disabled) click(p0);
+  if (p1 && !p1.disabled) click(p1);
+  const btn = body().querySelector('#btn-chore');
+  if (btn && !btn.disabled) { click(btn); return; }
+  const back = body().querySelector('#btn-back');
+  if (back) click(back); else click($('ov-close'));
+}
+
 /* 传闻点位：尽量点满两人（验证每人独立判定），并验一次逐人骰账 */
 async function assignRumor(uid) {
   const spotBtn = $('map-nodes').querySelector('[data-spot="' + uid + '"]');
@@ -125,8 +200,9 @@ async function assignRumor(uid) {
     if (rd && !rumorRateChecked) {
       rumorRateChecked = true; click(rd);
       const t = $('sub-body').textContent;
-      ok($('ov-sub').style.display !== 'none' && t.includes('各自掷骰') && (t.includes('① 探（身手）') || t.includes('① 探：已探明')) && t.includes('② 请（人脉）'),
-        '传闻骰账逐人列探/请两道（人脉）');
+      ok($('ov-sub').style.display !== 'none' && t.includes('各自掷骰') && (t.includes('① 探（人脉）') || t.includes('① 探：已探明')) && t.includes('② 请（人脉）'),
+        '传闻骰账逐人列探/请两道（v0.8.4 两道均人脉）');
+      ok(!t.includes('探（身手）'), '骰账不再出现「探（身手）」（探请统一人脉）');
       click($('sub-ok'));
     }
   }
@@ -139,12 +215,12 @@ async function assignRumor(uid) {
 async function playSettle() {
   click($('btn-action'));
   let guard = 0, sawDice = false, sawConsequence = false, sawRecap = false, lockChecked = false;
-  let sawInviteChain = false, sawNextHero = false;
+  let sawInviteChain = false, sawNextHero = false, sawChoreChain = false, sawChoreSeal = false;
   const whoSeq = [];
   while (guard++ < 60) {
     if ($('ov-sub').style.display !== 'none') { click($('sub-ok')); continue; }
     if (!ovOpen()) break; // 汇总「进入下一旬」点完关闭
-    if (body().querySelector('.ending')) return { ending: true, sawDice, sawConsequence, sawRecap, whoSeq, sawInviteChain, sawNextHero };
+    if (body().querySelector('.ending')) return { ending: true, sawDice, sawConsequence, sawRecap, whoSeq, sawInviteChain, sawNextHero, sawChoreChain, sawChoreSeal };
     // 演出锁断言（只查一次）：掷骰/后果卡期间×隐藏，点×不关（汇总阶段已解锁，跳过）
     if (!lockChecked && !body().querySelector('.recap-row') && (body().querySelector('.dice-stage') || body().querySelector('#btn-next'))) {
       lockChecked = true;
@@ -154,6 +230,7 @@ async function playSettle() {
     }
     if (body().querySelector('.recap-row')) {
       sawRecap = true;
+      if ([...body().querySelectorAll('.recap-seal')].some(e => e.textContent.includes('杂'))) sawChoreSeal = true;
       ok(body().querySelectorAll('.recap-seal').length >= 2, '汇总recap印章≥2枚（实际' + body().querySelectorAll('.recap-seal').length + '）');
       const rs = body().querySelector('[data-recap]');
       click(rs);
@@ -170,10 +247,11 @@ async function playSettle() {
       sawConsequence = true; // ignore/miss 后果卡
     }
     if (next.textContent.includes('接着请')) sawInviteChain = true;
+    if (next.textContent.includes('下一桩')) sawChoreChain = true;
     if (next.textContent.includes('下一位')) sawNextHero = true;
     click(next);
   }
-  return { ending: false, sawDice, sawConsequence, sawRecap, whoSeq, sawInviteChain, sawNextHero };
+  return { ending: false, sawDice, sawConsequence, sawRecap, whoSeq, sawInviteChain, sawNextHero, sawChoreChain, sawChoreSeal };
 }
 
 (async () => {
@@ -181,8 +259,9 @@ try {
   click($('btn-start'));
   ok($('main').style.display !== 'none', '开始游戏，主界面显示');
   const spots = $('map-nodes').querySelectorAll('[data-spot]');
-  ok(spots.length === 10, '伪地图光点×10（章回1+常驻6+随机2+传闻1），实际' + spots.length);
-  ok($('map-nodes').querySelectorAll('.node.station').length === 6, '常驻光点×6（含杂务×2+酒宴）');
+  ok(spots.length === 9, '伪地图光点×9（章回1+常驻4+杂务1+随机2+传闻1），实际' + spots.length);
+  ok($('map-nodes').querySelectorAll('.node.station').length === 4, '常驻好汉光点×4（庄务/官府/操练/酒宴）');
+  ok($('map-nodes').querySelectorAll('.node.chore').length === 1, '纯人力杂务合并为1个独立配色光点');
   ok($('map-nodes').querySelectorAll('.node.event').length === 2, '随机光点×2');
   ok($('map-nodes').querySelectorAll('.node.main').length === 1, '章回光点×1');
   // R5 伪地图结构断言
@@ -206,7 +285,7 @@ try {
   ok($('btn-action').textContent.includes('先去决了'), '章回未决时主按钮点名章回（实际：' + $('btn-action').textContent + '）');
 
   let reachedEnding = false, anyDice = false, anyConsequence = false, anyRecap = false;
-  let allWho = [], anyInviteChain = false, anyNextHero = false;
+  let allWho = [], anyInviteChain = false, anyNextHero = false, anyChoreChain = false, anyChoreSeal = false;
   for (let xun = 1; xun <= 3; xun++) {
     console.log('\n—— 第' + xun + '旬 ——');
     // 章回未决时结算走引导（aria-disabled，仅第1旬验证）
@@ -216,6 +295,7 @@ try {
     const order = [
       ...kinds.filter(k => k.cls.includes('main')),
       ...kinds.filter(k => k.cls.includes('event') || k.cls.includes('rumor')),
+      ...kinds.filter(k => k.cls.includes('chore')),
       ...kinds.filter(k => k.cls.includes('station'))
     ];
     for (const k of order) {
@@ -223,6 +303,7 @@ try {
       if (xun === 2 && k.cls.includes('event')) continue;
       // 传闻单独走：尽量点满2人，验每人独立判定
       if (k.cls.includes('rumor')) { await assignRumor(k.uid); continue; }
+      if (k.cls.includes('chore')) { await assignChore(k.uid); continue; }
       await assignSpot(k.uid);
     }
     if (xun === 1) {
@@ -244,6 +325,8 @@ try {
     allWho = allWho.concat(r.whoSeq || []);
     anyInviteChain = anyInviteChain || r.sawInviteChain;
     anyNextHero = anyNextHero || r.sawNextHero;
+    anyChoreChain = anyChoreChain || r.sawChoreChain;
+    anyChoreSeal = anyChoreSeal || r.sawChoreSeal;
     if (r.ending) { reachedEnding = true; break; }
     ok(!ovOpen(), '汇总结算后进入下一旬布防');
     ok($('map-nodes').querySelectorAll('[data-spot]').length >= 5, '新旬伪地图已重挂光点');
@@ -257,12 +340,17 @@ try {
   ok(rumorRateChecked, '传闻骰账子弹窗已验（每人独立两道）');
   ok(allWho.length >= 2, '传闻演出逐人推进（名签×' + allWho.length + '：' + allWho.slice(0, 4).join(' / ') + '）');
   ok(anyInviteChain || anyNextHero, '传闻演出含「接着请」或「下一位」串接（探成接着请=' + anyInviteChain + '，下一位=' + anyNextHero + '）');
+  // v0.8.4 庄上杂务：逐子项演出 + 「杂」印章
+  ok(choreChecked, '杂务加减号交互已验（加减/上限/池耗尽/撤回）');
+  ok(choreEmptyChecked, '无庄客时加号与「拨人做事」均disabled（已验）');
+  ok(anyChoreChain, '杂务演出逐子项推进（「下一桩」串接）');
+  ok(anyChoreSeal, '旬末汇总含「杂」印章');
 
   // 结局后主界面功能仍可查
   click($('ov-close'));
   // 再入江湖：不reload，状态重开（评审v3 玩法侧4）
   click($('btn-restart'));
-  ok($('main').style.display !== 'none' && $('map-nodes').querySelectorAll('[data-spot]').length === 10, '再入江湖重开首旬（不reload）');
+  ok($('main').style.display !== 'none' && $('map-nodes').querySelectorAll('[data-spot]').length === 9, '再入江湖重开首旬（不reload）');
   click($('btn-roster'));
   ok($('ov-title').textContent.includes('忠义堂石碣'), '忠义堂石碣可打开');
   const heroBtn = body().querySelector('[data-roster]');
