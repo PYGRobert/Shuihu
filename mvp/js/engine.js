@@ -271,19 +271,24 @@
   }
   function spotEv(g, sp) { return sp.kind === 'main' ? climaxPlan(g, sp.data) : sp.data; }
 
-  /* 传闻点位数据（v0.8.4：标题＝消息来源；探请统一人脉检定） */
+  /* 传闻点位数据（v0.8.5 信息分层）：
+   * 未探明＝通用渠道描述（不透露是谁、什么特征、需谁引荐）；探明后＝reveal 揭身份 + hint 评估 + 门槛。
+   * 探请两道均看人脉。 */
   function rumorSpotData(w) {
     const h = HEROES[w.hero];
     const scouted = w.state === 'scouted';
+    const gate = (w.referrer ? '需' + HEROES[w.referrer].name + '引荐。' : '') +
+      (w.needFavor ? '需其在庄好感≥' + w.needFavor + '。' : '');
     return { id: 'rumor_' + w.hero, title: scouted ? '相请·' + h.nickname : (w.source || '江湖传闻'), kind: '传闻',
       pos: { x: 66, y: 49 }, key: 'yun', dc: CFG.scoutDc, tags: CFG.scoutTags, max: 2, labor: 0, braves: 0, cost: 0,
       hero: w.hero, anchor: h.anchor, referrer: w.referrer, rumor: true, scouted,
+      hint: scouted ? w.hint : null,
       text: scouted
-        ? '打探清楚了：' + h.name + '（' + h.nickname + '）。人还在外头，再派个好汉去相请，话投机才肯上山。'
+        ? (w.reveal || '打探清楚了：' + h.name + '（' + h.nickname + '）。') + '人还在外头，再派个好汉去相请，话投机才肯上山。'
         : w.text,
       note: scouted
-        ? '只请一道骰（人脉DC' + CFG.inviteDc + '）。每人独立判定。' + (w.referrer ? '需' + HEROES[w.referrer].name + '引荐。' : '')
-        : '一次派驻，每人独立先探后请，两道都看人脉。一人请成即成；探明后若请不成，下旬可再派。过月才散。' + (w.referrer ? '需' + HEROES[w.referrer].name + '引荐。' : '') };
+        ? '只请一道骰（人脉DC' + CFG.inviteDc + '）。每人独立判定。' + gate
+        : '派人打探联系：每人独立先探后请，两道都看人脉。探明了才知道访的是谁；一人请成即成。探明后若请不成，下旬可再派。过月才散。' };
   }
 
   /* —— 章回抉择（不占派遣） —— */
@@ -370,10 +375,15 @@
     if (menN > (sp.data.labor || 0)) return '此点位用不上这许多庄客';
     if (braveN > (sp.data.braves || 0)) return '此点位用不上这许多乡勇';
     if (menN + braveN > laborPool(g)) return '人手不足';
-    // 传闻一站式：引荐为硬门槛；同脾气为软门槛（请DC+4，不拒派）；只收好汉
+    // 传闻一站式（v0.8.5）：引荐/好感门槛只在「探明后相请」阶段生效。
+    // 未探明时人人可去打探——否则报错文案会提前剧透访的是谁（信息分层）。
     if (sp.kind === 'rumor') {
       if (laborArr.length) return '传闻探请只收好汉，庄客乡勇顶不上';
-      if (sp.data.referrer && !g.roster.includes(sp.data.referrer)) return '无人引荐（需' + HEROES[sp.data.referrer].name + '）';
+      const w = g.windows[sp.winIdx];
+      if (w && w.state === 'scouted') {
+        if (sp.data.referrer && !g.roster.includes(sp.data.referrer)) return '无人引荐（需' + HEROES[sp.data.referrer].name + '）';
+        if (w.needFavor && g.heroes[w.hero] && g.heroes[w.hero].favor < w.needFavor) return '交情还不够（需好感≥' + w.needFavor + '）';
+      }
     }
     let cost = 0;
     for (const id of heroIds) {

@@ -302,6 +302,7 @@
     const cost = E.spotCost(g, sp);
     $('ov-body').innerHTML =
       '<p class="story">' + (sp.data.text || '') + (ev.note ? '<br><small>' + ev.note + '</small>' : '') + '</p>' +
+      (isRumor && sp.data.hint ? '<div class="rumor-hint">' + sp.data.hint + '</div>' : '') +
       needRow + rumorRow +
       '<div class="rate">' + (isRumor
         ? (sel.length ? '<span class="muted">一次派驻，探请两道骰（见上）</span> <span class="link" id="rate-detail">骰账 ›</span>'
